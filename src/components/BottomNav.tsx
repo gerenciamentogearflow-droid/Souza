@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  Home,
-  Wallet,
-  CreditCard,
-  ShoppingCart,
-  User,
-} from 'lucide-react';
+import { Home, Wallet, CreditCard, ShoppingCart } from 'lucide-react';
 
 export type MainNavTab = 'home' | 'financial' | 'bills' | 'market';
 
@@ -15,68 +9,60 @@ interface BottomNavProps {
   pendingBillsCount: number;
 }
 
+const NAV_ITEMS: {
+  id: MainNavTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'home', label: 'Início', icon: Home },
+  { id: 'financial', label: 'Financeiro', icon: Wallet },
+  { id: 'bills', label: 'Pagar', icon: CreditCard },
+  { id: 'market', label: 'Mercado', icon: ShoppingCart },
+];
+
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onChangeTab,
   pendingBillsCount,
 }) => {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-[#0a0d14]/95 backdrop-blur-lg border-t border-slate-800/80 px-2 py-1.5 safe-area-pb">
-      <div className="max-w-md mx-auto grid grid-cols-4 items-center">
-        {/* Início */}
-        <button
-          onClick={() => onChangeTab('home')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-            activeTab === 'home'
-              ? 'text-emerald-400 font-bold'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Home className="w-5 h-5" />
-          <span className="text-[10px] mt-1 tracking-tight">Início</span>
-        </button>
-
-        {/* Financeiro */}
-        <button
-          onClick={() => onChangeTab('financial')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-            activeTab === 'financial'
-              ? 'text-blue-400 font-bold'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Wallet className="w-5 h-5" />
-          <span className="text-[10px] mt-1 tracking-tight">Financeiro</span>
-        </button>
-
-        {/* Pagar */}
-        <button
-          onClick={() => onChangeTab('bills')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all relative cursor-pointer ${
-            activeTab === 'bills'
-              ? 'text-amber-400 font-bold'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <CreditCard className="w-5 h-5" />
-          <span className="text-[10px] mt-1 tracking-tight">Pagar</span>
-          {pendingBillsCount > 0 && (
-            <span className="absolute top-1 right-5 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-          )}
-        </button>
-
-        {/* Mercado */}
-        <button
-          onClick={() => onChangeTab('market')}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-all cursor-pointer ${
-            activeTab === 'market'
-              ? 'text-emerald-400 font-bold'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <ShoppingCart className="w-5 h-5" />
-          <span className="text-[10px] mt-1 tracking-tight">Mercado</span>
-        </button>
+    <nav
+      aria-label="Navegação principal"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-[#0a0d14]/92 backdrop-blur-md border-t border-slate-800/70"
+    >
+      <div className="max-w-lg mx-auto grid grid-cols-4 items-center h-16 px-2">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          const isActive = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChangeTab(id)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150 cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 ${
+                isActive
+                  ? 'text-emerald-400'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="w-5 h-5" />
+                {id === 'bills' && pendingBillsCount > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold font-mono-nums flex items-center justify-center leading-none">
+                    {pendingBillsCount > 9 ? '9+' : pendingBillsCount}
+                  </span>
+                )}
+              </div>
+              <span
+                className={`text-[11px] leading-none whitespace-nowrap ${
+                  isActive ? 'font-semibold' : 'font-medium'
+                }`}
+              >
+                {label}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </nav>
   );

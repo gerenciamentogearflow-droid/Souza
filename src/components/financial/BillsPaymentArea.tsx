@@ -174,7 +174,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
           name: name.trim(),
           amount: cleanAmount,
           dueDate: targetDueDate,
-          barcodeOrPix: barcodeOrPix.trim(),
+          barcodeOrPix: barcodeOrPix.trim() || undefined,
           isPaid: false,
           category,
           userId: currentUser,
@@ -182,6 +182,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
           installmentCurrent: validCurrent + i,
           installmentTotal: validTotal,
           installmentAmount: cleanAmount,
+          createdAt: baseTime,
         };
         newBills.push(billItem);
       }
@@ -191,10 +192,11 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         name: name.trim(),
         amount: cleanAmount,
         dueDate,
-        barcodeOrPix: barcodeOrPix.trim(),
+        barcodeOrPix: barcodeOrPix.trim() || undefined,
         isPaid: false,
         category,
         userId: currentUser,
+        createdAt: baseTime,
       };
       newBills.push(billItem);
     }

@@ -58,6 +58,7 @@ export const MarketPriorities: React.FC<MarketPrioritiesProps> = ({
       isCompleted: false,
       addedBy: currentUser,
       month: selectedMonth,
+      createdAt: Date.now(),
     };
 
     const updated = [newItem, ...priorities];

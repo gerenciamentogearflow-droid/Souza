@@ -3,14 +3,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Default-deny all documents as global safety net
+    // Global safety net: default-deny all unspecified paths
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Helper functions
+    // Reusable validation primitives
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -21,80 +21,95 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // Connectivity test route
-    match /test/{testId} {
-      allow read, write: if true;
+    function isValidFamilyUser(user) {
+      return user == 'Mafran' || user == 'Naiely';
     }
 
-    // Validation for Incomes
+    function isValidCategory(category) {
+      return category == 'Família' || category == 'Individual';
+    }
+
+    function isCreatedAtImmutable() {
+      return !('createdAt' in existing()) || incoming().createdAt == existing().createdAt;
+    }
+
+    // Connectivity test document (read-only check for getDocFromServer)
+    match /test/{testId} {
+      allow get: if testId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Validation Blueprint: Incomes
     function isValidIncome(data) {
       return data.keys().hasAll(['id', 'description', 'amount', 'date', 'userId', 'createdAt']) &&
         data.keys().hasOnly(['id', 'description', 'amount', 'date', 'userId', 'category', 'receiptImage', 'createdAt', 'ownerUid', 'familyId']) &&
-        data.id is string && data.id.size() <= 128 &&
-        data.description is string && data.description.size() <= 100 &&
-        data.amount is number &&
+        isValidId(data.id) &&
+        data.description is string && data.description.size() <= 200 &&
+        data.amount is number && data.amount >= 0 &&
         data.date is string && data.date.size() <= 10 &&
-        (data.userId == 'Mafran' || data.userId == 'Naiely') &&
+        isValidFamilyUser(data.userId) &&
         data.createdAt is number &&
-        (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
-        (!('receiptImage' in data) || (data.receiptImage is string && data.receiptImage.size() <= 500000)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+        (!('receiptImage' in data) || (data.receiptImage is string && data.receiptImage.size() <= 800000)) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
         (!('familyId' in data) || (data.familyId is string && data.familyId.size() <= 50));
     }
 
     match /incomes/{incomeId} {
-      allow read: if true;
+      allow get: if isValidId(incomeId);
+      allow list: if true;
       allow create: if isValidId(incomeId) && isValidIncome(incoming()) && incoming().id == incomeId;
-      allow update: if isValidId(incomeId) && incoming().id == existing().id && isValidIncome(incoming());
+      allow update: if isValidId(incomeId) && isValidIncome(incoming()) && incoming().id == existing().id && isCreatedAtImmutable();
       allow delete: if isValidId(incomeId);
     }
 
-    // Validation for Expenses
+    // Validation Blueprint: Expenses
     function isValidExpense(data) {
       return data.keys().hasAll(['id', 'description', 'amount', 'date', 'userId', 'category', 'type', 'paymentMethod', 'createdAt']) &&
         data.keys().hasOnly(['id', 'description', 'amount', 'date', 'userId', 'category', 'type', 'paymentMethod', 'dueDay', 'durationMonths', 'fixedEndDate', 'barcodeOrPix', 'isNextMonthInvoice', 'createdAt', 'ownerUid', 'familyId']) &&
-        data.id is string && data.id.size() <= 128 &&
-        data.description is string && data.description.size() <= 100 &&
-        data.amount is number &&
+        isValidId(data.id) &&
+        data.description is string && data.description.size() <= 200 &&
+        data.amount is number && data.amount >= 0 &&
         data.date is string && data.date.size() <= 10 &&
-        (data.userId == 'Mafran' || data.userId == 'Naiely') &&
-        (data.category == 'Família' || data.category == 'Individual') &&
+        isValidFamilyUser(data.userId) &&
+        isValidCategory(data.category) &&
         (data.type == 'Fixo' || data.type == 'Variável') &&
         (data.paymentMethod == 'Pix' || data.paymentMethod == 'Dinheiro' || data.paymentMethod == 'Débito' || data.paymentMethod == 'Crédito') &&
         data.createdAt is number &&
-        (!('dueDay' in data) || data.dueDay is number) &&
-        (!('durationMonths' in data) || (data.durationMonths is string && data.durationMonths.size() <= 20) || data.durationMonths is number) &&
+        (!('dueDay' in data) || (data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31)) &&
+        (!('durationMonths' in data) || (data.durationMonths is string && data.durationMonths.size() <= 20) || (data.durationMonths is number && data.durationMonths >= 0)) &&
         (!('fixedEndDate' in data) || (data.fixedEndDate is string && data.fixedEndDate.size() <= 10)) &&
-        (!('barcodeOrPix' in data) || (data.barcodeOrPix is string && data.barcodeOrPix.size() <= 300)) &&
+        (!('barcodeOrPix' in data) || (data.barcodeOrPix is string && data.barcodeOrPix.size() <= 1000)) &&
         (!('isNextMonthInvoice' in data) || data.isNextMonthInvoice is bool) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
         (!('familyId' in data) || (data.familyId is string && data.familyId.size() <= 50));
     }
 
     match /expenses/{expenseId} {
-      allow read: if true;
+      allow get: if isValidId(expenseId);
+      allow list: if true;
       allow create: if isValidId(expenseId) && isValidExpense(incoming()) && incoming().id == expenseId;
-      allow update: if isValidId(expenseId) && incoming().id == existing().id && isValidExpense(incoming());
+      allow update: if isValidId(expenseId) && isValidExpense(incoming()) && incoming().id == existing().id && isCreatedAtImmutable();
       allow delete: if isValidId(expenseId);
     }
 
-    // Validation for Bills
+    // Validation Blueprint: Bills
     function isValidBill(data) {
       return data.keys().hasAll(['id', 'name', 'amount', 'dueDate', 'isPaid', 'category']) &&
         data.keys().hasOnly(['id', 'name', 'amount', 'dueDate', 'barcodeOrPix', 'isPaid', 'paidAt', 'category', 'userId', 'isInstallment', 'installmentCurrent', 'installmentTotal', 'installmentAmount', 'originalInstallmentId', 'createdAt', 'ownerUid', 'familyId']) &&
-        data.id is string && data.id.size() <= 128 &&
-        data.name is string && data.name.size() <= 100 &&
-        data.amount is number &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() <= 200 &&
+        data.amount is number && data.amount >= 0 &&
         data.dueDate is string && data.dueDate.size() <= 10 &&
         data.isPaid is bool &&
-        (data.category == 'Família' || data.category == 'Individual') &&
+        isValidCategory(data.category) &&
         (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 30)) &&
-        (!('userId' in data) || (data.userId == 'Mafran' || data.userId == 'Naiely')) &&
-        (!('barcodeOrPix' in data) || (data.barcodeOrPix is string && data.barcodeOrPix.size() <= 300)) &&
+        (!('userId' in data) || isValidFamilyUser(data.userId)) &&
+        (!('barcodeOrPix' in data) || (data.barcodeOrPix is string && data.barcodeOrPix.size() <= 1000)) &&
         (!('isInstallment' in data) || data.isInstallment is bool) &&
-        (!('installmentCurrent' in data) || data.installmentCurrent is number) &&
-        (!('installmentTotal' in data) || data.installmentTotal is number) &&
-        (!('installmentAmount' in data) || data.installmentAmount is number) &&
+        (!('installmentCurrent' in data) || (data.installmentCurrent is number && data.installmentCurrent >= 0)) &&
+        (!('installmentTotal' in data) || (data.installmentTotal is number && data.installmentTotal >= 0)) &&
+        (!('installmentAmount' in data) || (data.installmentAmount is number && data.installmentAmount >= 0)) &&
         (!('originalInstallmentId' in data) || (data.originalInstallmentId is string && data.originalInstallmentId.size() <= 128)) &&
         (!('createdAt' in data) || data.createdAt is number) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
@@ -102,57 +117,61 @@ service cloud.firestore {
     }
 
     match /bills/{billId} {
-      allow read: if true;
+      allow get: if isValidId(billId);
+      allow list: if true;
       allow create: if isValidId(billId) && isValidBill(incoming()) && incoming().id == billId;
-      allow update: if isValidId(billId) && incoming().id == existing().id && isValidBill(incoming());
+      allow update: if isValidId(billId) && isValidBill(incoming()) && incoming().id == existing().id && isCreatedAtImmutable();
       allow delete: if isValidId(billId);
     }
 
-    // Validation for Market Priorities
+    // Validation Blueprint: Market Priorities
     function isValidPriority(data) {
       return data.keys().hasAll(['id', 'name', 'category', 'isCompleted', 'addedBy', 'month']) &&
         data.keys().hasOnly(['id', 'name', 'category', 'quantity', 'isCompleted', 'estimatedPrice', 'addedBy', 'month', 'createdAt', 'ownerUid', 'familyId']) &&
-        data.id is string && data.id.size() <= 128 &&
-        data.name is string && data.name.size() <= 100 &&
-        data.category is string && data.category.size() <= 50 &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() <= 200 &&
+        data.category is string && data.category.size() <= 60 &&
         data.isCompleted is bool &&
-        (data.addedBy == 'Mafran' || data.addedBy == 'Naiely') &&
+        isValidFamilyUser(data.addedBy) &&
         data.month is string && data.month.size() <= 7 &&
-        (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 30)) &&
-        (!('estimatedPrice' in data) || data.estimatedPrice is number) &&
+        (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 60)) &&
+        (!('estimatedPrice' in data) || (data.estimatedPrice is number && data.estimatedPrice >= 0)) &&
         (!('createdAt' in data) || data.createdAt is number) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
         (!('familyId' in data) || (data.familyId is string && data.familyId.size() <= 50));
     }
 
     match /marketPriorities/{priorityId} {
-      allow read: if true;
+      allow get: if isValidId(priorityId);
+      allow list: if true;
       allow create: if isValidId(priorityId) && isValidPriority(incoming()) && incoming().id == priorityId;
-      allow update: if isValidId(priorityId) && incoming().id == existing().id && isValidPriority(incoming());
+      allow update: if isValidId(priorityId) && isValidPriority(incoming()) && incoming().id == existing().id && isCreatedAtImmutable();
       allow delete: if isValidId(priorityId);
     }
 
-    // Validation for Market Trips
+    // Validation Blueprint: Market Trips
     function isValidTrip(data) {
       return data.keys().hasAll(['id', 'date', 'month', 'supermarketName', 'totalAmount', 'items', 'createdAt']) &&
         data.keys().hasOnly(['id', 'date', 'month', 'supermarketName', 'totalAmount', 'items', 'notes', 'syncedToFinance', 'createdAt', 'ownerUid', 'familyId']) &&
-        data.id is string && data.id.size() <= 128 &&
+        isValidId(data.id) &&
         data.date is string && data.date.size() <= 10 &&
         data.month is string && data.month.size() <= 7 &&
-        data.supermarketName is string && data.supermarketName.size() <= 100 &&
-        data.totalAmount is number &&
+        data.supermarketName is string && data.supermarketName.size() <= 200 &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
         data.items is list && data.items.size() <= 200 &&
+        (data.items.size() == 0 || (data.items[0] is map && 'name' in data.items[0] && data.items[0].name is string && data.items[0].name.size() <= 200)) &&
         data.createdAt is number &&
-        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
         (!('syncedToFinance' in data) || data.syncedToFinance is bool) &&
         (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
         (!('familyId' in data) || (data.familyId is string && data.familyId.size() <= 50));
     }
 
     match /marketTrips/{tripId} {
-      allow read: if true;
+      allow get: if isValidId(tripId);
+      allow list: if true;
       allow create: if isValidId(tripId) && isValidTrip(incoming()) && incoming().id == tripId;
-      allow update: if isValidId(tripId) && incoming().id == existing().id && isValidTrip(incoming());
+      allow update: if isValidId(tripId) && isValidTrip(incoming()) && incoming().id == existing().id && isCreatedAtImmutable();
       allow delete: if isValidId(tripId);
     }
 

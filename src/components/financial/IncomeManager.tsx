@@ -71,7 +71,21 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
         const ctx = canvas.getContext('2d');
         ctx?.drawImage(img, 0, 0, width, height);
 
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+        let quality = 0.75;
+        let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        while (compressedDataUrl.length > 750000 && quality > 0.25) {
+          quality = Number((quality - 0.15).toFixed(2));
+          compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+
+        if (compressedDataUrl.length > 750000) {
+          const smallerCanvas = document.createElement('canvas');
+          smallerCanvas.width = Math.round(width * 0.6);
+          smallerCanvas.height = Math.round(height * 0.6);
+          smallerCanvas.getContext('2d')?.drawImage(img, 0, 0, smallerCanvas.width, smallerCanvas.height);
+          compressedDataUrl = smallerCanvas.toDataURL('image/jpeg', 0.6);
+        }
+
         setReceiptImage(compressedDataUrl);
       };
       img.src = event.target?.result as string;

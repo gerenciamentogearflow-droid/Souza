@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { scanBrowserStorageForBackups, DiscoveredCacheBackup, saveExpenses, saveBills } from '../utils/storage';
 import { Expense, Bill } from '../types';
-import { saveExpenseDoc, saveBillDoc } from '../utils/firestoreService';
+import { saveExpensesBatch, saveBillsBatch } from '../utils/firestoreService';
 import { X, Search, RotateCcw, AlertTriangle, CheckCircle2, HardDrive, Database, ArrowRight } from 'lucide-react';
 import { formatCurrency } from '../utils/formatters';
 
@@ -18,7 +18,9 @@ export const CacheRecoveryModal: React.FC<CacheRecoveryModalProps> = ({
 }) => {
   const [backups, setBackups] = useState<DiscoveredCacheBackup[]>([]);
   const [isScanning, setIsScanning] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
   const [restoredMsg, setRestoredMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -29,6 +31,7 @@ export const CacheRecoveryModal: React.FC<CacheRecoveryModalProps> = ({
   const handleScan = () => {
     setIsScanning(true);
     setRestoredMsg(null);
+    setErrorMsg(null);
     try {
       const found = scanBrowserStorageForBackups();
       setBackups(found);
@@ -41,28 +44,31 @@ export const CacheRecoveryModal: React.FC<CacheRecoveryModalProps> = ({
 
   const handleApplyBackup = async (backup: DiscoveredCacheBackup) => {
     try {
+      setIsRestoring(true);
+      setErrorMsg(null);
       // Identifica se são despesas ou contas
       const isBill = backup.data.some((item) => 'dueDate' in item || 'isPaid' in item);
       if (isBill) {
-        saveBills(backup.data as Bill[]);
-        for (const b of backup.data as Bill[]) {
-          await saveBillDoc(b).catch(() => {});
-        }
-        onDataRestored([], backup.data as Bill[]);
-        setRestoredMsg(`Contas da chave "${backup.storageKey}" restauradas e sincronizadas com a nuvem!`);
+        const billsList = backup.data as Bill[];
+        await saveBillsBatch(billsList);
+        saveBills(billsList);
+        onDataRestored([], billsList);
+        setRestoredMsg(`Contas da chave "${backup.storageKey}" restauradas e salvas na nuvem!`);
       } else {
-        saveExpenses(backup.data as Expense[]);
-        for (const exp of backup.data as Expense[]) {
-          await saveExpenseDoc(exp).catch(() => {});
-        }
-        onDataRestored(backup.data as Expense[]);
-        setRestoredMsg(`Despesas da chave "${backup.storageKey}" restauradas e sincronizadas com a nuvem!`);
+        const expensesList = backup.data as Expense[];
+        await saveExpensesBatch(expensesList);
+        saveExpenses(expensesList);
+        onDataRestored(expensesList);
+        setRestoredMsg(`Despesas da chave "${backup.storageKey}" restauradas e salvas na nuvem!`);
       }
       setTimeout(() => {
         onClose();
       }, 1500);
     } catch (err) {
-      console.error('Erro ao restaurar backup:', err);
+      console.error('Erro ao restaurar backup para o Firestore:', err);
+      setErrorMsg('Não foi possível salvar no banco de dados. Verifique sua conexão e tente novamente.');
+    } finally {
+      setIsRestoring(false);
     }
   };
 
@@ -103,6 +109,13 @@ export const CacheRecoveryModal: React.FC<CacheRecoveryModalProps> = ({
             <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>{restoredMsg}</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
@@ -162,9 +175,10 @@ export const CacheRecoveryModal: React.FC<CacheRecoveryModalProps> = ({
 
                       <button
                         onClick={() => handleApplyBackup(b)}
-                        className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
+                        disabled={isRestoring}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer shadow-md shadow-emerald-500/20 active:scale-95 transition-all disabled:opacity-50"
                       >
-                        <span>Restaurar</span>
+                        <span>{isRestoring ? 'Salvando...' : 'Restaurar'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>

@@ -1,7 +1,19 @@
 import React, { useState } from 'react';
 import { UserName } from '../types';
 import { FIXED_USERS } from '../utils/storage';
-import { LogOut, RefreshCw, UserCheck, ChevronDown, Cloud, CloudCheck, Loader2, Database, UploadCloud, RotateCcw } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+import { PWAInstallModal } from './PWAInstallModal';
+import {
+  LogOut,
+  Trash2,
+  UserCheck,
+  ChevronDown,
+  Loader2,
+  UploadCloud,
+  RotateCcw,
+  CloudOff,
+  Download,
+} from 'lucide-react';
 
 interface TopBarProps {
   currentUser: UserName;
@@ -27,197 +39,225 @@ export const TopBar: React.FC<TopBarProps> = ({
   syncFeedback,
 }) => {
   const [showMenu, setShowMenu] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [showInstallModal, setShowInstallModal] = useState(false);
+  const { isInstallable, isInstalled, isIOS, isEmbedded, install } = usePWAInstall();
   const otherUser: UserName = currentUser === 'Mafran' ? 'Naiely' : 'Mafran';
   const userProfile = FIXED_USERS[currentUser];
 
+  const closeMenu = () => {
+    setShowMenu(false);
+    setConfirmingReset(false);
+  };
+
+  const handleInstallClick = async () => {
+    closeMenu();
+    if (isInstallable) {
+      const accepted = await install();
+      if (!accepted) {
+        setShowInstallModal(true);
+      }
+    } else {
+      setShowInstallModal(true);
+    }
+  };
+
   return (
-    <>
-      <header className="sticky top-0 z-40 bg-[#0a0d14]/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
-        <div className="max-w-2xl mx-auto flex items-center justify-between">
-          {/* Logo Brand */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center font-black text-slate-950 text-sm shadow-md shadow-emerald-500/20">
-              S
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-black tracking-tight text-white">Souza</span>
-                <span className="text-[11px] font-medium text-emerald-400">· Gestão</span>
-              </div>
-              <p className="text-[10px] text-slate-400">Controle Familiar</p>
-            </div>
+    <header className="sticky top-0 z-40 bg-[#0a0d14]/90 backdrop-blur-md border-b border-slate-800/70">
+      <div className="max-w-lg mx-auto h-14 px-4 flex items-center justify-between gap-4">
+        {/* Brand */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#111726] border border-slate-800 flex items-center justify-center font-bold text-emerald-400 text-sm shrink-0">
+            S
           </div>
-
-          <div className="flex items-center gap-2">
-            {/* Status do Banco na Nuvem */}
-            <button
-              onClick={() => setShowMenu(true)}
-              title="Banco de dados na nuvem Firestore conectado"
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-all cursor-pointer ${
-                isCloudConnected
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
-                  : 'bg-amber-500/10 border-amber-500/30 text-amber-400 hover:bg-amber-500/20'
-              }`}
-            >
-              {isSyncing ? (
-                <Loader2 className="w-3 h-3 text-emerald-400 animate-spin" />
-              ) : (
-                <CloudCheck className="w-3.5 h-3.5 text-emerald-400" />
-              )}
-              <span className="hidden xs:inline">
-                {isSyncing ? 'Sincronizando...' : 'Nuvem Conectada'}
-              </span>
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isCloudConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                }`}
-              />
-            </button>
-
-            {/* User Status / Menu Trigger */}
-            <div className="relative">
-              <button
-                onClick={() => setShowMenu(!showMenu)}
-                className="flex items-center gap-2 p-1 pl-2 pr-2.5 rounded-full bg-[#111726] border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <div
-                  className={`w-6 h-6 rounded-full bg-gradient-to-tr ${userProfile.avatarColor} flex items-center justify-center text-[11px] font-extrabold text-white shadow-sm`}
-                >
-                  {currentUser[0]}
-                </div>
-                <div className="text-left">
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs font-bold text-slate-200">{currentUser}</span>
-                    <ChevronDown className="w-3 h-3 text-slate-400" />
-                  </div>
-                </div>
-              </button>
-
-              {/* Dropdown Menu */}
-              {showMenu && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setShowMenu(false)}
-                  />
-                  <div className="absolute right-0 mt-2 w-80 bg-[#111624] border border-slate-800 rounded-2xl shadow-2xl p-3 z-50 animate-fade-in space-y-2.5">
-                    {/* Perfil */}
-                    <div className="p-2.5 bg-[#0a0d14] rounded-xl border border-slate-800/80">
-                      <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Perfil Familiar</p>
-                      <p className="text-sm font-bold text-white flex items-center gap-1.5 mt-0.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-                        {userProfile.displayName}
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">{userProfile.role}</p>
-                    </div>
-
-                    {/* Cartão do Banco na Nuvem */}
-                    <div className="p-3 bg-[#0e1422] rounded-xl border border-slate-800/90 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-                          <Cloud className="w-3.5 h-3.5 text-emerald-400" />
-                          Banco de Dados na Nuvem
-                        </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          Firestore Ativo
-                        </span>
-                      </div>
-
-                      <p className="text-[11px] text-slate-300 leading-relaxed">
-                        Seus dados são salvos na nuvem em tempo real e sincronizados entre o Render, celulares e computadores.
-                      </p>
-
-                      {onForceSyncToCloud && (
-                        <button
-                          onClick={onForceSyncToCloud}
-                          disabled={isSyncing}
-                          className="w-full py-2 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {isSyncing ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>Enviando para a Nuvem...</span>
-                            </>
-                          ) : (
-                            <>
-                              <UploadCloud className="w-3.5 h-3.5" />
-                              <span>Enviar dados deste aparelho para a Nuvem</span>
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      {syncFeedback && (
-                        <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 font-medium text-center animate-fade-in">
-                          {syncFeedback}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Botão de Recuperação de Cache do Aparelho */}
-                    {onOpenCacheRecovery && (
-                      <button
-                        onClick={() => {
-                          setShowMenu(false);
-                          onOpenCacheRecovery();
-                        }}
-                        className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs font-semibold transition-colors cursor-pointer text-left border border-emerald-500/25"
-                      >
-                        <RotateCcw className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <div>
-                          <div>Recuperar do Cache do Aparelho</div>
-                          <div className="text-[10px] text-slate-400 font-normal">Buscar lançamentos salvos no navegador</div>
-                        </div>
-                      </button>
-                    )}
-
-                    {/* Switch to other user */}
-                    <button
-                      onClick={() => {
-                        onSwitchUser(otherUser);
-                        setShowMenu(false);
-                      }}
-                      className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-800/60 text-slate-200 text-xs font-semibold transition-colors cursor-pointer text-left"
-                    >
-                      <UserCheck className="w-4 h-4 text-emerald-400" />
-                      <span>Alternar para {otherUser}</span>
-                    </button>
-
-                    {/* Reset all accounts & data */}
-                    <button
-                      onClick={() => {
-                        if (confirm('Deseja realmente apagar todas as contas, receitas e registros cadastrados no app e no banco de dados na nuvem para recomeçar do zero?')) {
-                          onResetData();
-                          setShowMenu(false);
-                        }
-                      }}
-                      className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-rose-500/10 text-rose-400 hover:text-rose-300 text-xs font-semibold transition-colors cursor-pointer text-left"
-                    >
-                      <RefreshCw className="w-4 h-4 text-rose-400" />
-                      <span>Apagar todas as contas (Zerar Tudo)</span>
-                    </button>
-
-                    <div className="border-t border-slate-800/80 pt-1" />
-
-                    {/* Logout */}
-                    <button
-                      onClick={() => {
-                        setShowMenu(false);
-                        onLogout();
-                      }}
-                      className="w-full flex items-center gap-2.5 p-2 rounded-xl hover:bg-rose-500/10 text-rose-400 text-xs font-semibold transition-colors cursor-pointer text-left"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sair do Aplicativo</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+          <span className="text-[15px] font-bold tracking-tight text-white whitespace-nowrap">
+            Souza <span className="text-emerald-400 font-normal">·</span> Gestão
+          </span>
         </div>
-      </header>
-    </>
+
+        {/* Account Menu Trigger */}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setShowMenu((prev) => !prev);
+              setConfirmingReset(false);
+            }}
+            aria-expanded={showMenu}
+            aria-haspopup="menu"
+            className="min-h-[40px] pl-1.5 pr-2.5 py-1 rounded-xl bg-[#111726] border border-slate-800/90 hover:border-slate-700 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+          >
+            <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xs font-semibold">
+              {currentUser[0]}
+            </span>
+            <span className="text-xs font-medium text-slate-200">{currentUser}</span>
+            {isSyncing && (
+              <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" aria-label="Sincronizando" />
+            )}
+            {!isSyncing && !isCloudConnected && (
+              <CloudOff className="w-3.5 h-3.5 text-amber-400" aria-label="Modo offline" />
+            )}
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
+                showMenu ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {/* Dropdown Menu */}
+          {showMenu && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={closeMenu} />
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-72 bg-[#111726] border border-slate-800 rounded-2xl shadow-2xl shadow-black/60 p-2 z-50"
+              >
+                {/* User Identity */}
+                <div className="px-3 py-2.5 border-b border-slate-800/80 mb-1.5">
+                  <div className="text-sm font-semibold text-white">
+                    {userProfile.displayName}
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
+                    <span>{userProfile.role}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className={isCloudConnected ? 'text-emerald-400/90' : 'text-amber-400'}>
+                      {isCloudConnected ? 'Nuvem ativa' : 'Offline'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Primary Actions */}
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onSwitchUser(otherUser);
+                      closeMenu();
+                    }}
+                    className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-800/60 text-slate-200 text-xs font-medium transition-colors cursor-pointer text-left"
+                  >
+                    <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Alternar para {otherUser}</span>
+                  </button>
+
+                  {onForceSyncToCloud && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={onForceSyncToCloud}
+                      disabled={isSyncing}
+                      className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-800/60 text-slate-200 text-xs font-medium transition-colors cursor-pointer text-left disabled:opacity-50"
+                    >
+                      {isSyncing ? (
+                        <Loader2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
+                      ) : (
+                        <UploadCloud className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <span>{isSyncing ? 'Sincronizando...' : 'Sincronizar dados na nuvem'}</span>
+                    </button>
+                  )}
+
+                  {onOpenCacheRecovery && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onOpenCacheRecovery();
+                      }}
+                      className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-800/60 text-slate-200 text-xs font-medium transition-colors cursor-pointer text-left"
+                    >
+                      <RotateCcw className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span>Recuperar cache local</span>
+                    </button>
+                  )}
+
+                  {!isInstalled && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleInstallClick}
+                      className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-800/60 text-emerald-300 text-xs font-medium transition-colors cursor-pointer text-left"
+                    >
+                      <Download className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>Instalar aplicativo</span>
+                    </button>
+                  )}
+                </div>
+
+                {syncFeedback && (
+                  <div className="mx-1 mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 font-medium">
+                    {syncFeedback}
+                  </div>
+                )}
+
+                <div className="border-t border-slate-800/80 my-1.5" />
+
+                {/* Destructive & Session Actions */}
+                <div className="space-y-0.5">
+                  {!confirmingReset ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setConfirmingReset(true)}
+                      className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-500/10 text-slate-400 hover:text-rose-300 text-xs font-medium transition-colors cursor-pointer text-left"
+                    >
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span>Zerar todos os dados</span>
+                    </button>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 space-y-2">
+                      <p className="text-[11px] text-rose-200 leading-relaxed">
+                        Apagar todas as contas, receitas e registros do app e da nuvem?
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingReset(false)}
+                          className="flex-1 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetData();
+                            closeMenu();
+                          }}
+                          className="flex-1 h-8 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeMenu();
+                      onLogout();
+                    }}
+                    className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-800/60 text-rose-400 text-xs font-medium transition-colors cursor-pointer text-left"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span>Sair</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <PWAInstallModal
+        isOpen={showInstallModal}
+        onClose={() => setShowInstallModal(false)}
+        isEmbedded={isEmbedded}
+        isIOS={isIOS}
+      />
+    </header>
   );
 };

@@ -1,19 +1,14 @@
 import React from 'react';
 import { Bill, Expense, Income, MarketPriorityItem, MarketTrip, UserName } from '../types';
-import { FIXED_USERS, filterIncomesByPrivacy } from '../utils/storage';
-import { formatCurrency, formatMonthName, getCurrentMonthStr } from '../utils/formatters';
+import { filterIncomesByPrivacy } from '../utils/storage';
+import { formatCurrency, formatMonthName } from '../utils/formatters';
 import {
   Wallet,
   ShoppingCart,
-  TrendingDown,
   ArrowUpRight,
-  Calculator,
   ListTodo,
-  CheckCircle2,
-  AlertCircle,
   CreditCard,
   ChevronRight,
-  Sparkles,
 } from 'lucide-react';
 
 interface HomeScreenProps {
@@ -39,8 +34,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToFinancial,
   onNavigateToMarket,
 }) => {
-  const userProfile = FIXED_USERS[currentUser];
-
   // Cálculos do mês
   const monthExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
   const totalGasto = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
@@ -48,7 +41,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const pendingBills = bills.filter((b) => !b.isPaid);
   const totalPending = pendingBills.reduce((acc, b) => acc + b.amount, 0);
 
-  // Recebimentos com privacidade
+  // Recebimentos com privacidade (usado quando houver receitas no mês)
   const visibleIncomes = filterIncomesByPrivacy(incomes, currentUser);
   const monthIncomes = visibleIncomes.filter((i) => i.date.startsWith(selectedMonth));
   const totalRecebido = monthIncomes.reduce((acc, i) => acc + i.amount, 0);
@@ -63,160 +56,173 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const totalMarketMonth = currentMonthTrips.reduce((acc, t) => acc + t.totalAmount, 0);
 
   return (
-    <div className="space-y-6 pb-24 animate-fade-in">
-      {/* Saudação do Usuário */}
-      <div className="flex items-center justify-between pt-1">
+    <div className="space-y-6 pb-8">
+      {/* Greeting Header */}
+      <section className="pt-2 flex items-end justify-between gap-4">
         <div>
-          <span className="text-xs text-slate-400 font-medium">Painel Familiar Souza</span>
-          <h2 className="text-2xl font-black text-white flex items-center gap-2">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
             Olá, {currentUser}
-            <span className="text-emerald-400">·</span>
-          </h2>
-          <p className="text-[11px] text-slate-500 capitalize">{formatMonthName(selectedMonth)}</p>
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            {formatMonthName(selectedMonth)}
+            {totalRecebido > 0 && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="text-slate-300 font-mono-nums">
+                  Receitas {formatCurrency(totalRecebido)}
+                </span>
+              </>
+            )}
+          </p>
         </div>
+      </section>
 
-        <div
-          className={`w-11 h-11 rounded-2xl bg-gradient-to-tr ${userProfile.avatarColor} flex items-center justify-center font-black text-white text-base shadow-lg shadow-black/40 border border-white/10`}
-        >
-          {currentUser[0]}
-        </div>
-      </div>
-
-      {/* 2 BOTÕES GRANDES PRINCIPAIS: FINANCEIRO E MERCADO */}
-      <div className="space-y-4">
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-          Acesso Principal
-        </h3>
-
-        {/* 1. BOTÃO GRANDE: MÓDULO FINANCEIRO */}
+      {/* Main Modules */}
+      <section aria-label="Módulos principais" className="space-y-3">
+        {/* Financeiro */}
         <button
           type="button"
           onClick={() => onNavigateToFinancial('summary')}
-          className="w-full text-left p-6 rounded-3xl bg-gradient-to-br from-[#162238] via-[#111827] to-[#0c101b] border border-blue-500/30 hover:border-blue-400/60 shadow-2xl shadow-blue-950/30 active:scale-[0.99] transition-all cursor-pointer relative overflow-hidden group"
+          className="w-full text-left p-5 rounded-2xl bg-[#111726] border border-slate-800/80 hover:border-slate-700 active:scale-[0.99] transition-all duration-150 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
         >
-          {/* Subtle neon glow back */}
-          <div className="absolute top-0 right-0 w-44 h-44 bg-blue-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
-
-          <div className="flex items-start justify-between relative z-10">
-            <div className="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shadow-md group-hover:scale-105 transition-transform">
-              <Wallet className="w-7 h-7" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-slate-800/70 border border-slate-700/60 flex items-center justify-center text-slate-200 shrink-0">
+                <Wallet className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-white tracking-tight">
+                  Financeiro
+                </h2>
+                <p className="text-xs text-slate-400 truncate mt-0.5">
+                  Receitas, despesas e contas do mês
+                </p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1 text-xs font-bold text-blue-400 bg-blue-500/10 px-3 py-1.5 rounded-full border border-blue-500/20">
-              <span>Abrir Módulo</span>
-              <ArrowUpRight className="w-4 h-4" />
-            </div>
+            <ArrowUpRight
+              className="w-4 h-4 text-slate-500 group-hover:text-white transition-colors shrink-0 mt-1"
+              aria-hidden="true"
+            />
           </div>
 
-          <div className="mt-5 relative z-10">
-            <h4 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
-              FINANCEIRO
-            </h4>
-            <p className="text-xs text-slate-400 mt-1">
-              Controle de receitas, despesas e contas a pagar
-            </p>
-          </div>
-
-          {/* Quick Metrics Inside the Financial Button */}
-          <div className="mt-5 pt-4 border-t border-slate-800/80 grid grid-cols-2 gap-3 relative z-10 text-xs">
+          <div className="mt-4 pt-3.5 border-t border-slate-800/80 grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-400 text-[11px] block">Despesas do Mês</span>
-              <span className="text-base font-extrabold text-rose-400 font-mono-nums">
+              <span className="block text-xs text-slate-400">Despesas do mês</span>
+              <span
+                className={`block mt-1 text-base font-semibold font-mono-nums ${
+                  totalGasto > 0 ? 'text-rose-400' : 'text-slate-200'
+                }`}
+              >
                 {formatCurrency(totalGasto)}
               </span>
             </div>
             <div>
-              <span className="text-slate-400 text-[11px] block">Contas Pendentes</span>
-              <span className="text-base font-extrabold text-amber-400 font-mono-nums">
+              <span className="block text-xs text-slate-400">Contas pendentes</span>
+              <span
+                className={`block mt-1 text-base font-semibold font-mono-nums ${
+                  totalPending > 0 ? 'text-amber-400' : 'text-slate-200'
+                }`}
+              >
                 {formatCurrency(totalPending)}
               </span>
             </div>
           </div>
         </button>
 
-        {/* 2. BOTÃO GRANDE: MÓDULO MERCADO */}
+        {/* Mercado */}
         <button
           type="button"
           onClick={() => onNavigateToMarket('calculator')}
-          className="w-full text-left p-6 rounded-3xl bg-gradient-to-br from-[#122e2b] via-[#0d211e] to-[#0a1514] border border-emerald-500/40 hover:border-emerald-400/70 shadow-2xl shadow-emerald-950/30 active:scale-[0.99] transition-all cursor-pointer relative overflow-hidden group"
+          className="w-full text-left p-5 rounded-2xl bg-[#111726] border border-slate-800/80 hover:border-emerald-500/40 active:scale-[0.99] transition-all duration-150 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
         >
-          {/* Subtle neon glow back */}
-          <div className="absolute top-0 right-0 w-44 h-44 bg-emerald-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
-
-          <div className="flex items-start justify-between relative z-10">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shadow-md group-hover:scale-105 transition-transform">
-              <ShoppingCart className="w-7 h-7" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+                <ShoppingCart className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-white tracking-tight">
+                  Mercado
+                </h2>
+                <p className="text-xs text-slate-400 truncate mt-0.5">
+                  Calculadora de carrinho, prioridades e histórico
+                </p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-500/20">
-              <span>Modo Mercado</span>
-              <ArrowUpRight className="w-4 h-4" />
-            </div>
+            <ArrowUpRight
+              className="w-4 h-4 text-slate-500 group-hover:text-emerald-400 transition-colors shrink-0 mt-1"
+              aria-hidden="true"
+            />
           </div>
 
-          <div className="mt-5 relative z-10">
-            <h4 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
-              MERCADO
-            </h4>
-            <p className="text-xs text-slate-400 mt-1">
-              Calculadora ao vivo no carrinho, lista de prioridades e histórico
-            </p>
-          </div>
-
-          {/* Quick Metrics Inside the Market Button */}
-          <div className="mt-5 pt-4 border-t border-emerald-900/40 grid grid-cols-2 gap-3 relative z-10 text-xs">
+          <div className="mt-4 pt-3.5 border-t border-slate-800/80 grid grid-cols-2 gap-4">
             <div>
-              <span className="text-slate-400 text-[11px] block">Gasto em Supermercado</span>
-              <span className="text-base font-extrabold text-emerald-400 font-mono-nums">
+              <span className="block text-xs text-slate-400">Gasto no mês</span>
+              <span
+                className={`block mt-1 text-base font-semibold font-mono-nums ${
+                  totalMarketMonth > 0 ? 'text-emerald-400' : 'text-slate-200'
+                }`}
+              >
                 {formatCurrency(totalMarketMonth)}
               </span>
             </div>
             <div>
-              <span className="text-slate-400 text-[11px] block">Prioridades Pendentes</span>
-              <span className="text-base font-extrabold text-slate-200">
-                {pendingPriorities.length} itens a comprar
+              <span className="block text-xs text-slate-400">Lista pendente</span>
+              <span className="block mt-1 text-base font-semibold font-mono-nums text-slate-200 whitespace-nowrap">
+                {pendingPriorities.length}{' '}
+                {pendingPriorities.length === 1 ? 'item' : 'itens'}
               </span>
             </div>
           </div>
         </button>
-      </div>
+      </section>
 
-      {/* Atalhos Rápidos */}
-      <div className="space-y-3">
-        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-          Ações Rápidas
-        </h4>
+      {/* Quick Shortcuts */}
+      <section aria-label="Atalhos" className="space-y-3">
+        <h2 className="text-xs font-medium text-slate-400 px-0.5">Atalhos</h2>
 
         <div className="grid grid-cols-2 gap-3">
           <button
+            type="button"
             onClick={() => onNavigateToFinancial('bills')}
-            className="p-3.5 rounded-2xl bg-[#111726] border border-slate-800 hover:border-slate-700 text-left transition-colors cursor-pointer"
+            className="p-4 rounded-2xl bg-[#111726] border border-slate-800/80 hover:border-slate-700 text-left transition-colors duration-150 active:scale-[0.99] cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
           >
-            <div className="flex items-center justify-between text-amber-400 mb-2">
-              <CreditCard className="w-5 h-5" />
-              <ChevronRight className="w-4 h-4 text-slate-500" />
+            <div className="flex items-center justify-between mb-3">
+              <CreditCard className="w-4 h-4 text-slate-300" aria-hidden="true" />
+              <ChevronRight
+                className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-colors"
+                aria-hidden="true"
+              />
             </div>
-            <div className="font-bold text-sm text-white">Área Pagar</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
-              {pendingBills.length} contas / parcelamentos
+            <div className="text-sm font-semibold text-white">Contas a pagar</div>
+            <div className="text-xs text-slate-400 mt-0.5 font-mono-nums">
+              {pendingBills.length}{' '}
+              {pendingBills.length === 1 ? 'pendente' : 'pendentes'}
             </div>
           </button>
 
           <button
+            type="button"
             onClick={() => onNavigateToMarket('priorities')}
-            className="p-3.5 rounded-2xl bg-[#111726] border border-slate-800 hover:border-slate-700 text-left transition-colors cursor-pointer"
+            className="p-4 rounded-2xl bg-[#111726] border border-slate-800/80 hover:border-slate-700 text-left transition-colors duration-150 active:scale-[0.99] cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
           >
-            <div className="flex items-center justify-between text-emerald-400 mb-2">
-              <ListTodo className="w-5 h-5" />
-              <ChevronRight className="w-4 h-4 text-slate-500" />
+            <div className="flex items-center justify-between mb-3">
+              <ListTodo className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+              <ChevronRight
+                className="w-4 h-4 text-slate-500 group-hover:text-slate-300 transition-colors"
+                aria-hidden="true"
+              />
             </div>
-            <div className="font-bold text-sm text-white">Prioridades</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
-              {pendingPriorities.length} essenciais pendentes
+            <div className="text-sm font-semibold text-white">Prioridades</div>
+            <div className="text-xs text-slate-400 mt-0.5 font-mono-nums">
+              {pendingPriorities.length}{' '}
+              {pendingPriorities.length === 1 ? 'item na lista' : 'itens na lista'}
             </div>
           </button>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

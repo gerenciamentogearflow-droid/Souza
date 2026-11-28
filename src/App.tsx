@@ -32,30 +32,41 @@ import {
   subscribeMarketPriorities,
   subscribeMarketTrips,
   syncLocalStorageToFirestore,
+  reconcileUnsyncedLocalData,
   syncExpensesCollection,
   syncBillsCollection,
   syncIncomesCollection,
   syncPrioritiesCollection,
   syncTripsCollection,
   clearAllFirestoreDocs,
+  type SnapshotSyncMeta,
 } from './utils/firestoreService';
-import { Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<UserName | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
 
   // Cloud Database Status
-  const [isCloudConnected, setIsCloudConnected] = useState(true);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [isCloudConnected, setIsCloudConnected] = useState(false);
+  const [pendingOpsCount, setPendingOpsCount] = useState(0);
+  const [hasPendingCloudWrites, setHasPendingCloudWrites] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
-  // App data states (in-memory + cached in localStorage + synchronized with Firestore)
+  // App data states (in-memory + cached in localStorage + synchronized in real time with Firestore)
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
   const [marketPriorities, setMarketPriorities] = useState<MarketPriorityItem[]>([]);
   const [marketTrips, setMarketTrips] = useState<MarketTrip[]>([]);
+
+  // Refs sincronizadas imediatamente para evitar diff com estado obsoleto em edições rápidas
+  const expensesRef = useRef<Expense[]>([]);
+  const billsRef = useRef<Bill[]>([]);
+  const incomesRef = useRef<Income[]>([]);
+  const prioritiesRef = useRef<MarketPriorityItem[]>([]);
+  const tripsRef = useRef<MarketTrip[]>([]);
 
   // Navigation
   const [currentScreen, setCurrentScreen] = useState<'home' | 'financial' | 'market'>('home');
@@ -64,6 +75,10 @@ export default function App() {
 
   // Month
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthStr());
+
+  const [showCacheRecovery, setShowCacheRecovery] = useState(false);
+
+  const isSyncing = pendingOpsCount > 0 || hasPendingCloudWrites;
 
   // 1. Carregamento inicial do cache local e verificação de sessão
   useEffect(() => {
@@ -76,159 +91,250 @@ export default function App() {
     setIsInitialized(true);
   }, []);
 
-  // 2. Conexão em tempo real com o Firestore na Nuvem (ativo para todos os dispositivos)
+  // 2. Reconciliação segura + assinatura em tempo real com o Firestore na Nuvem (multi-aparelho)
   useEffect(() => {
-    let isSubscribed = true;
+    let isActive = true;
+    const unsubs: Array<() => void> = [];
 
-    // Testa conectividade inicial com o Firestore
-    testConnection()
-      .then(() => {
-        if (isSubscribed) setIsCloudConnected(true);
-      })
-      .catch((err) => {
-        console.warn('Conexão offline ou falha:', err);
-        if (isSubscribed) setIsCloudConnected(false);
+    const handleMeta = (meta: SnapshotSyncMeta) => {
+      if (!isActive) return;
+      if (!meta.fromCache) {
+        setIsCloudConnected(true);
+        setSyncError(null);
+      }
+      setHasPendingCloudWrites(meta.hasPendingWrites);
+    };
+
+    const handleSubError = () => {
+      if (!isActive) return;
+      setIsCloudConnected(false);
+      setSyncError('Falha ao conectar ao banco de dados na nuvem. Toque em sincronizar para tentar novamente.');
+    };
+
+    const startCloudSync = async () => {
+      const connected = await testConnection();
+      if (!isActive) return;
+      setIsCloudConnected(connected);
+
+      // Antes de assinar os snapshots, garante que dados criados offline/localmente
+      // que nunca subiram para o servidor sejam enviados primeiro (sem perder nem duplicar).
+      if (connected) {
+        try {
+          setPendingOpsCount((c) => c + 1);
+          const reconciled = await reconcileUnsyncedLocalData();
+          if (isActive && reconciled.uploadedCount > 0) {
+            setSyncFeedback(`${reconciled.uploadedCount} registro(s) local(is) enviado(s) para a nuvem.`);
+            setTimeout(() => setSyncFeedback(null), 4000);
+          }
+        } catch (err) {
+          console.error('Erro na reconciliação inicial com a nuvem:', err);
+          if (isActive) {
+            setSyncError('Não foi possível sincronizar dados locais pendentes com a nuvem.');
+          }
+        } finally {
+          if (isActive) setPendingOpsCount((c) => Math.max(0, c - 1));
+        }
+      }
+
+      if (!isActive) return;
+
+      // Inicia assinaturas em tempo real em todas as coleções familiares
+      unsubs.push(
+        subscribeIncomes((remoteIncomes, meta) => {
+          if (!isActive) return;
+          incomesRef.current = remoteIncomes;
+          setIncomes(remoteIncomes);
+          handleMeta(meta);
+        }, handleSubError)
+      );
+
+      unsubs.push(
+        subscribeExpenses((remoteExpenses, meta) => {
+          if (!isActive) return;
+          expensesRef.current = remoteExpenses;
+          setExpenses(remoteExpenses);
+          handleMeta(meta);
+        }, handleSubError)
+      );
+
+      unsubs.push(
+        subscribeBills((remoteBills, meta) => {
+          if (!isActive) return;
+          billsRef.current = remoteBills;
+          setBills(remoteBills);
+          handleMeta(meta);
+        }, handleSubError)
+      );
+
+      unsubs.push(
+        subscribeMarketPriorities((remotePriorities, meta) => {
+          if (!isActive) return;
+          prioritiesRef.current = remotePriorities;
+          setMarketPriorities(remotePriorities);
+          handleMeta(meta);
+        }, handleSubError)
+      );
+
+      unsubs.push(
+        subscribeMarketTrips((remoteTrips, meta) => {
+          if (!isActive) return;
+          tripsRef.current = remoteTrips;
+          setMarketTrips(remoteTrips);
+          handleMeta(meta);
+        }, handleSubError)
+      );
+    };
+
+    startCloudSync();
+
+    const handleOnline = () => {
+      testConnection().then((ok) => {
+        if (isActive) {
+          setIsCloudConnected(ok);
+          if (ok) setSyncError(null);
+        }
       });
+    };
 
-    // Inicia assinaturas em tempo real em todas as coleções familiares
-    const unsubIncomes = subscribeIncomes(
-      (remoteIncomes) => {
-        if (!isSubscribed) return;
-        setIncomes(remoteIncomes);
-        setIsCloudConnected(true);
-      },
-      () => setIsCloudConnected(false)
-    );
+    const handleOffline = () => {
+      if (isActive) setIsCloudConnected(false);
+    };
 
-    const unsubExpenses = subscribeExpenses(
-      (remoteExpenses) => {
-        if (!isSubscribed) return;
-        setExpenses(remoteExpenses);
-        setIsCloudConnected(true);
-      },
-      () => setIsCloudConnected(false)
-    );
-
-    const unsubBills = subscribeBills(
-      (remoteBills) => {
-        if (!isSubscribed) return;
-        setBills(remoteBills);
-        setIsCloudConnected(true);
-      },
-      () => setIsCloudConnected(false)
-    );
-
-    const unsubPriorities = subscribeMarketPriorities(
-      (remotePriorities) => {
-        if (!isSubscribed) return;
-        setMarketPriorities(remotePriorities);
-        setIsCloudConnected(true);
-      },
-      () => setIsCloudConnected(false)
-    );
-
-    const unsubTrips = subscribeMarketTrips(
-      (remoteTrips) => {
-        if (!isSubscribed) return;
-        setMarketTrips(remoteTrips);
-        setIsCloudConnected(true);
-      },
-      () => setIsCloudConnected(false)
-    );
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
     return () => {
-      isSubscribed = false;
-      unsubIncomes();
-      unsubExpenses();
-      unsubBills();
-      unsubPriorities();
-      unsubTrips();
+      isActive = false;
+      unsubs.forEach((u) => u());
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
   const loadAllLocalData = () => {
-    setExpenses(getExpenses());
-    setBills(getBills());
-    setIncomes(getIncomes());
-    setMarketPriorities(getMarketPriorities());
-    setMarketTrips(getMarketTrips());
+    const localExpenses = getExpenses();
+    const localBills = getBills();
+    const localIncomes = getIncomes();
+    const localPriorities = getMarketPriorities();
+    const localTrips = getMarketTrips();
+
+    expensesRef.current = localExpenses;
+    billsRef.current = localBills;
+    incomesRef.current = localIncomes;
+    prioritiesRef.current = localPriorities;
+    tripsRef.current = localTrips;
+
+    setExpenses(localExpenses);
+    setBills(localBills);
+    setIncomes(localIncomes);
+    setMarketPriorities(localPriorities);
+    setMarketTrips(localTrips);
   };
 
-  // Força upload de dados deste dispositivo para a nuvem
+  // Força sincronização completa (envia dados locais + recarrega direto do servidor Firestore)
   const handleForceSyncToCloud = async () => {
     try {
-      setIsSyncing(true);
+      setPendingOpsCount((c) => c + 1);
       setSyncFeedback(null);
+      setSyncError(null);
+
       const res = await syncLocalStorageToFirestore();
-      setSyncFeedback(`Sincronizado! ${res.expenses + res.bills + res.incomes + res.priorities + res.trips} itens salvos na nuvem.`);
+
+      incomesRef.current = res.remoteData.incomes;
+      expensesRef.current = res.remoteData.expenses;
+      billsRef.current = res.remoteData.bills;
+      prioritiesRef.current = res.remoteData.priorities;
+      tripsRef.current = res.remoteData.trips;
+
+      setIncomes(res.remoteData.incomes);
+      setExpenses(res.remoteData.expenses);
+      setBills(res.remoteData.bills);
+      setMarketPriorities(res.remoteData.priorities);
+      setMarketTrips(res.remoteData.trips);
+      setIsCloudConnected(true);
+
+      const total = res.expenses + res.bills + res.incomes + res.priorities + res.trips;
+      setSyncFeedback(`Sincronizado! ${total} registros confirmados no banco de dados.`);
       setTimeout(() => setSyncFeedback(null), 4000);
     } catch (err) {
-      console.error('Erro no upload para a nuvem:', err);
+      console.error('Erro na sincronização com a nuvem:', err);
+      setIsCloudConnected(false);
+      setSyncError('Não foi possível sincronizar com o banco de dados. Verifique sua internet.');
       setSyncFeedback('Erro ao conectar ao banco de dados.');
       setTimeout(() => setSyncFeedback(null), 4000);
     } finally {
-      setIsSyncing(false);
+      setPendingOpsCount((c) => Math.max(0, c - 1));
     }
   };
-
-  const [showCacheRecovery, setShowCacheRecovery] = useState(false);
 
   const handleDataRestored = (restoredExpenses: Expense[], restoredBills?: Bill[]) => {
     if (restoredExpenses && restoredExpenses.length > 0) {
+      expensesRef.current = restoredExpenses;
       setExpenses(restoredExpenses);
     }
     if (restoredBills && restoredBills.length > 0) {
+      billsRef.current = restoredBills;
       setBills(restoredBills);
     }
-    setSyncFeedback('Dados do cache restaurados e sincronizados com a nuvem!');
+    setSyncError(null);
+    setSyncFeedback('Dados do cache restaurados e salvos na nuvem!');
     setTimeout(() => setSyncFeedback(null), 4000);
   };
 
-  // Mutadores com sincronização bidirecional em tempo real:
-  // Salva no Firestore na nuvem E atualiza cache local imediatamente
+  // Helper comum para persistir em lote atômico no Firestore com rastreamento de erro e status
+  const runCloudMutation = async (label: string, fn: () => Promise<void>) => {
+    setPendingOpsCount((c) => c + 1);
+    try {
+      await fn();
+      setIsCloudConnected(true);
+      setSyncError(null);
+    } catch (err) {
+      console.error(`Erro ao persistir ${label} no Firestore:`, err);
+      setSyncError(`Erro ao salvar ${label} na nuvem. Toque em "Sincronizar agora" para tentar novamente.`);
+    } finally {
+      setPendingOpsCount((c) => Math.max(0, c - 1));
+    }
+  };
+
+  // Mutadores com sincronização atômica em lote para o Firestore + cache local imediato
   const handleUpdateExpenses = (newExpenses: Expense[]) => {
-    const prev = expenses;
+    const prev = expensesRef.current;
+    expensesRef.current = newExpenses;
     setExpenses(newExpenses);
     saveExpenses(newExpenses);
-    syncExpensesCollection(newExpenses, prev).catch((err) => {
-      console.error('Erro ao persistir despesas no Firestore:', err);
-    });
+    void runCloudMutation('despesas', () => syncExpensesCollection(newExpenses, prev));
   };
 
   const handleUpdateBills = (newBills: Bill[]) => {
-    const prev = bills;
+    const prev = billsRef.current;
+    billsRef.current = newBills;
     setBills(newBills);
     saveBills(newBills);
-    syncBillsCollection(newBills, prev).catch((err) => {
-      console.error('Erro ao persistir contas no Firestore:', err);
-    });
+    void runCloudMutation('contas', () => syncBillsCollection(newBills, prev));
   };
 
   const handleUpdateIncomes = (newIncomes: Income[]) => {
-    const prev = incomes;
+    const prev = incomesRef.current;
+    incomesRef.current = newIncomes;
     setIncomes(newIncomes);
     saveIncomes(newIncomes);
-    syncIncomesCollection(newIncomes, prev).catch((err) => {
-      console.error('Erro ao persistir receitas no Firestore:', err);
-    });
+    void runCloudMutation('receitas', () => syncIncomesCollection(newIncomes, prev));
   };
 
   const handleUpdatePriorities = (newPriorities: MarketPriorityItem[]) => {
-    const prev = marketPriorities;
+    const prev = prioritiesRef.current;
+    prioritiesRef.current = newPriorities;
     setMarketPriorities(newPriorities);
     saveMarketPriorities(newPriorities);
-    syncPrioritiesCollection(newPriorities, prev).catch((err) => {
-      console.error('Erro ao persistir prioridades no Firestore:', err);
-    });
+    void runCloudMutation('prioridades', () => syncPrioritiesCollection(newPriorities, prev));
   };
 
   const handleUpdateTrips = (newTrips: MarketTrip[]) => {
-    const prev = marketTrips;
+    const prev = tripsRef.current;
+    tripsRef.current = newTrips;
     setMarketTrips(newTrips);
     saveMarketTrips(newTrips);
-    syncTripsCollection(newTrips, prev).catch((err) => {
-      console.error('Erro ao persistir compras no Firestore:', err);
-    });
+    void runCloudMutation('compras de mercado', () => syncTripsCollection(newTrips, prev));
   };
 
   const handleLoginSuccess = (user: UserName) => {
@@ -250,20 +356,27 @@ export default function App() {
 
   const handleResetData = async () => {
     try {
-      setIsSyncing(true);
+      setPendingOpsCount((c) => c + 1);
       clearAllData();
       await clearAllFirestoreDocs();
+      expensesRef.current = [];
+      billsRef.current = [];
+      incomesRef.current = [];
+      prioritiesRef.current = [];
+      tripsRef.current = [];
       setExpenses([]);
       setBills([]);
       setIncomes([]);
       setMarketPriorities([]);
       setMarketTrips([]);
+      setSyncError(null);
       setSyncFeedback('Todas as contas foram apagadas do app e da nuvem!');
       setTimeout(() => setSyncFeedback(null), 4000);
     } catch (err) {
       console.error('Erro ao resetar dados:', err);
+      setSyncError('Erro ao limpar dados na nuvem. Verifique sua conexão.');
     } finally {
-      setIsSyncing(false);
+      setPendingOpsCount((c) => Math.max(0, c - 1));
     }
   };
 
@@ -338,7 +451,28 @@ export default function App() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-md w-full mx-auto px-4 pt-4 pb-20">
+      <main className="flex-1 max-w-lg w-full mx-auto px-4 pt-4 pb-20">
+        {syncError && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2 text-xs text-rose-200 min-w-0">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span className="leading-snug">{syncError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleForceSyncToCloud}
+              disabled={isSyncing}
+              className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>Sincronizar</span>
+            </button>
+          </div>
+        )}
+
         {currentScreen === 'home' && (
           <HomeScreen
             currentUser={currentUser}

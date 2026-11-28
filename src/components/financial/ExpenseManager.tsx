@@ -161,6 +161,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
             installmentCurrent: i + 1,
             installmentTotal: validMonths,
             installmentAmount: cleanAmount,
+            createdAt: baseTime,
           };
           newBills.push(newBill);
         }
