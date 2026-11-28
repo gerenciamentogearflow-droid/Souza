@@ -1,23 +1,29 @@
 import React from 'react';
-import { Bill, Expense } from '../../types';
+import { Bill, Expense, UserName } from '../../types';
+import { filterBillsByPrivacy, filterExpensesByPrivacy } from '../../utils/storage';
 import { formatCurrency, formatDateBR } from '../../utils/formatters';
 
 interface FutureProjectionsProps {
+  currentUser: UserName;
   expenses: Expense[];
   bills: Bill[];
   selectedMonth: string;
 }
 
 export const FutureProjections: React.FC<FutureProjectionsProps> = ({
+  currentUser,
   expenses,
   bills,
   selectedMonth,
 }) => {
+  const visibleExpenses = filterExpensesByPrivacy(expenses, currentUser);
+  const visibleBills = filterBillsByPrivacy(bills, currentUser);
+
   // 1. Despesas lançadas diretamente no mês
-  const directExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
+  const directExpenses = visibleExpenses.filter((e) => e.date.startsWith(selectedMonth));
 
   // 2. Projeção de despesas fixas recorrentes para o mês selecionado
-  const fixedTemplates = expenses.filter((e) => e.type === 'Fixo');
+  const fixedTemplates = visibleExpenses.filter((e) => e.type === 'Fixo');
   const recurringGenerated: Expense[] = [];
 
   fixedTemplates.forEach((template) => {
@@ -53,7 +59,7 @@ export const FutureProjections: React.FC<FutureProjectionsProps> = ({
   const totalExpenses = allMonthExpenses.reduce((acc, e) => acc + e.amount, 0);
 
   // Contas agendadas no mês
-  const targetBills = bills
+  const targetBills = visibleBills
     .filter((b) => b.dueDate.startsWith(selectedMonth))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const totalBills = targetBills.reduce((acc, b) => acc + b.amount, 0);

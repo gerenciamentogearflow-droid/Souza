@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Expense, ExpenseCategory, ExpenseType, PaymentMethod, UserName, Bill, Income } from '../../types';
-import { saveExpenses, saveBills, filterIncomesByPrivacy } from '../../utils/storage';
+import {
+  saveExpenses,
+  saveBills,
+  filterIncomesByPrivacy,
+  filterExpensesByPrivacy,
+} from '../../utils/storage';
 import { formatCurrency, formatDateBR, formatMonthName, getNextMonthStr, getTodayDateStr } from '../../utils/formatters';
 import {
   Plus,
@@ -57,6 +62,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
   const [createBillPending, setCreateBillPending] = useState(true);
   const [barcodeOrPix, setBarcodeOrPix] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     setSpentBy(currentUser);
@@ -79,8 +85,11 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
     setTimeout(() => setCopiedId(null), 2500);
   };
 
+  // Privacidade: Família aparece para os dois; Pessoal só aparece para o dono
+  const visibleExpenses = filterExpensesByPrivacy(expenses, currentUser);
+
   // Filtros do mês
-  const monthExpenses = expenses.filter((e) => e.date.substring(0, 7) === selectedMonth);
+  const monthExpenses = visibleExpenses.filter((e) => e.date.substring(0, 7) === selectedMonth);
   const filteredList = monthExpenses.filter((e) => {
     if (filterCategory !== 'all' && e.category !== filterCategory) return false;
     if (filterPayer !== 'all' && e.userId !== filterPayer) return false;
@@ -109,6 +118,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
     if (isNaN(cleanAmount) || cleanAmount <= 0) return;
 
     const baseTime = Date.now();
+    const effectiveOwner: UserName = category === 'Individual' ? currentUser : spentBy;
     const newExpenses: Expense[] = [];
     const newBills: Bill[] = [];
 
@@ -139,7 +149,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
           description: description.trim(),
           amount: cleanAmount,
           date: targetDate,
-          userId: spentBy,
+          userId: effectiveOwner,
           category,
           type,
           paymentMethod,
@@ -160,7 +170,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
             barcodeOrPix: barcodeOrPix.trim() || undefined,
             isPaid: false,
             category,
-            userId: spentBy,
+            userId: effectiveOwner,
             ...(isFinitePlan
               ? {
                   isInstallment: true,
@@ -179,7 +189,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
         description: description.trim(),
         amount: cleanAmount,
         date,
-        userId: spentBy,
+        userId: effectiveOwner,
         category,
         type,
         paymentMethod,
@@ -210,11 +220,10 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
   };
 
   const handleDeleteExpense = (id: string) => {
-    if (confirm('Deseja excluir este gasto?')) {
-      const updated = expenses.filter((e) => e.id !== id);
-      saveExpenses(updated);
-      onUpdateExpenses(updated);
-    }
+    const updated = expenses.filter((e) => e.id !== id);
+    saveExpenses(updated);
+    onUpdateExpenses(updated);
+    setConfirmDeleteId(null);
   };
 
   return (
@@ -333,48 +342,59 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1.5">Quem gastou</label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#0a0d14] rounded-xl border border-slate-800">
-                {(['Mafran', 'Naiely'] as UserName[]).map((person) => (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Categoria</label>
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#0a0d14] rounded-xl border border-slate-800">
                   <button
-                    key={person}
                     type="button"
-                    onClick={() => setSpentBy(person)}
-                    className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      spentBy === person ? 'bg-slate-200 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                    onClick={() => setCategory('Família')}
+                    className={`min-h-[36px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                      category === 'Família' ? 'bg-slate-200 text-slate-950' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {person}
+                    <Users className="w-3 h-3" />
+                    <span>Família</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategory('Individual');
+                      setSpentBy(currentUser);
+                    }}
+                    className={`min-h-[36px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                      category === 'Individual' ? 'bg-slate-200 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <User className="w-3 h-3" />
+                    <span>Pessoal</span>
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs text-slate-400 mb-1.5">Categoria</label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#0a0d14] rounded-xl border border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setCategory('Família')}
-                  className={`min-h-[36px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    category === 'Família' ? 'bg-slate-200 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Users className="w-3 h-3" />
-                  <span>Família</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCategory('Individual')}
-                  className={`min-h-[36px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                    category === 'Individual' ? 'bg-slate-200 text-slate-950' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <User className="w-3 h-3" />
-                  <span>Pessoal</span>
-                </button>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1.5">Quem gastou</label>
+                {category === 'Individual' ? (
+                  <div className="min-h-[44px] px-3 rounded-xl bg-[#0a0d14] border border-slate-800 flex items-center text-xs font-semibold text-slate-200">
+                    {currentUser} (só você vê)
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#0a0d14] rounded-xl border border-slate-800">
+                    {(['Mafran', 'Naiely'] as UserName[]).map((person) => (
+                      <button
+                        key={person}
+                        type="button"
+                        onClick={() => setSpentBy(person)}
+                        className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          spentBy === person ? 'bg-slate-200 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {person}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -565,16 +585,16 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
           <div>
             <p className="text-sm font-semibold text-slate-200">Nenhum gasto neste mês</p>
             <p className="text-xs text-slate-500 mt-1">
-              {expenses.length > monthExpenses.length
-                ? `Existem ${expenses.length - monthExpenses.length} gasto(s) em outros meses.`
+              {visibleExpenses.length > monthExpenses.length
+                ? `Existem ${visibleExpenses.length - monthExpenses.length} gasto(s) em outros meses.`
                 : 'Toque em "Novo gasto" para lançar uma despesa.'}
             </p>
           </div>
-          {onSelectMonth && expenses.length > monthExpenses.length && (
+          {onSelectMonth && visibleExpenses.length > monthExpenses.length && (
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               {Array.from(
                 new Set(
-                  expenses
+                  visibleExpenses
                     .map((e) => e.date?.substring(0, 7))
                     .filter((m): m is string => Boolean(m && m !== selectedMonth && /^\d{4}-\d{2}$/.test(m)))
                 )
@@ -602,44 +622,70 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
               key={exp.id}
               className="px-4 py-3.5 flex items-center justify-between gap-3"
             >
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-white truncate">{exp.description}</p>
-                <p className="text-xs text-slate-400 mt-0.5 truncate">
-                  {formatDateBR(exp.date)} · {exp.userId} ·{' '}
-                  {exp.category === 'Individual' ? 'Pessoal' : 'Família'} · {exp.paymentMethod}
-                  {exp.type === 'Fixo' ? ' · Fixo' : ''}
-                </p>
-              </div>
+              {confirmDeleteId === exp.id ? (
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="text-xs text-rose-300 truncate">
+                    Apagar "{exp.description}"?
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExpense(exp.id)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                    >
+                      Apagar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white truncate">{exp.description}</p>
+                    <p className="text-xs text-slate-400 mt-0.5 truncate">
+                      {formatDateBR(exp.date)} · {exp.userId} ·{' '}
+                      {exp.category === 'Individual' ? 'Pessoal' : 'Família'} · {exp.paymentMethod}
+                      {exp.type === 'Fixo' ? ' · Fixo' : ''}
+                    </p>
+                  </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-sm font-bold text-rose-400 font-mono-nums mr-1">
-                  -{formatCurrency(exp.amount)}
-                </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-sm font-bold text-rose-400 font-mono-nums mr-1">
+                      -{formatCurrency(exp.amount)}
+                    </span>
 
-                {exp.barcodeOrPix && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopyPaymentCode(exp.id, exp.barcodeOrPix)}
-                    title="Copiar código"
-                    className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                      copiedId === exp.id
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                    }`}
-                  >
-                    {copiedId === exp.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                )}
+                    {exp.barcodeOrPix && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyPaymentCode(exp.id, exp.barcodeOrPix)}
+                        title="Copiar código"
+                        className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                          copiedId === exp.id
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        {copiedId === exp.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
 
-                <button
-                  type="button"
-                  onClick={() => handleDeleteExpense(exp.id)}
-                  aria-label="Excluir gasto"
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(exp.id)}
+                      aria-label="Excluir gasto"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ))}
         </div>

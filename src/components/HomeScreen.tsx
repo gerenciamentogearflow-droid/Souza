@@ -1,6 +1,10 @@
 import React from 'react';
 import { Bill, Expense, Income, MarketPriorityItem, MarketTrip, UserName } from '../types';
-import { filterIncomesByPrivacy } from '../utils/storage';
+import {
+  filterIncomesByPrivacy,
+  filterExpensesByPrivacy,
+  filterBillsByPrivacy,
+} from '../utils/storage';
 import { formatCurrency, formatDateBR, getBillDueStatus } from '../utils/formatters';
 import { MonthBar } from './MonthBar';
 import { FinancialSubTab } from './financial/FinancialModule';
@@ -42,11 +46,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateToBills,
   onNavigateToMarket,
 }) => {
+  // Aplica privacidade: itens Pessoais só aparecem para o dono; Família aparece para os dois
+  const visibleExpenses = filterExpensesByPrivacy(expenses, currentUser);
+  const visibleBills = filterBillsByPrivacy(bills, currentUser);
+
   // Cálculos do mês selecionado
-  const monthExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
+  const monthExpenses = visibleExpenses.filter((e) => e.date.startsWith(selectedMonth));
   const totalGasto = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
 
-  const pendingBills = bills
+  const pendingBills = visibleBills
     .filter((b) => !b.isPaid && b.dueDate.startsWith(selectedMonth))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const totalPending = pendingBills.reduce((acc, b) => acc + b.amount, 0);

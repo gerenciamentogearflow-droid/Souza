@@ -74,6 +74,27 @@ export function filterIncomesByPrivacy(incomes: Income[], viewer: UserName): Inc
   });
 }
 
+// Regra de privacidade para Gastos e Contas a Pagar:
+// - Contas/gastos da Família aparecem para Mafran e Naiely.
+// - Contas/gastos Pessoais (Individual) aparecem SOMENTE para o dono (userId === viewer).
+export function filterExpensesByPrivacy(expenses: Expense[], viewer: UserName): Expense[] {
+  return expenses.filter((item) => {
+    if (item.category === 'Individual') {
+      return item.userId === viewer;
+    }
+    return true;
+  });
+}
+
+export function filterBillsByPrivacy(bills: Bill[], viewer: UserName): Bill[] {
+  return bills.filter((item) => {
+    if (item.category === 'Individual') {
+      return item.userId === viewer;
+    }
+    return true;
+  });
+}
+
 function getFromStorage<T>(key: string, defaultValue: T): T {
   try {
     const item = localStorage.getItem(key);

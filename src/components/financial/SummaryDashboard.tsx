@@ -1,6 +1,10 @@
 import React from 'react';
 import { Bill, Expense, Income, UserName } from '../../types';
-import { filterIncomesByPrivacy } from '../../utils/storage';
+import {
+  filterIncomesByPrivacy,
+  filterExpensesByPrivacy,
+  filterBillsByPrivacy,
+} from '../../utils/storage';
 import { formatCurrency, formatDateBR, getNextMonthStr } from '../../utils/formatters';
 import { CreditCard } from 'lucide-react';
 
@@ -19,7 +23,10 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
   incomes,
   selectedMonth,
 }) => {
-  const monthExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
+  const visibleExpenses = filterExpensesByPrivacy(expenses, currentUser);
+  const visibleBills = filterBillsByPrivacy(bills, currentUser);
+
+  const monthExpenses = visibleExpenses.filter((e) => e.date.startsWith(selectedMonth));
   const totalGasto = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
 
   const totalMafran = monthExpenses
@@ -38,7 +45,7 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
     .filter((e) => e.category === 'Individual')
     .reduce((acc, e) => acc + e.amount, 0);
 
-  const monthBills = bills.filter((b) => b.dueDate.startsWith(selectedMonth));
+  const monthBills = visibleBills.filter((b) => b.dueDate.startsWith(selectedMonth));
   const totalPago = monthBills
     .filter((b) => b.isPaid)
     .reduce((acc, b) => acc + b.amount, 0);

@@ -112,6 +112,7 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
 
       {activeSubTab === 'projection' && (
         <FutureProjections
+          currentUser={currentUser}
           expenses={expenses}
           bills={bills}
           selectedMonth={selectedMonth}

@@ -15,6 +15,7 @@ import {
   saveIncomes,
   saveMarketPriorities,
   saveMarketTrips,
+  filterBillsByPrivacy,
 } from './utils/storage';
 import { getCurrentMonthStr } from './utils/formatters';
 import { LoginScreen } from './components/LoginScreen';
@@ -418,7 +419,7 @@ export default function App() {
     );
   }
 
-  const pendingBillsCount = bills.filter(
+  const pendingBillsCount = filterBillsByPrivacy(bills, currentUser).filter(
     (b) => !b.isPaid && b.dueDate.startsWith(selectedMonth)
   ).length;
 

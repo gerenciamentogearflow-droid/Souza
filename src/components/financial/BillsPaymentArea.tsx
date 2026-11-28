@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Bill, Expense, ExpenseCategory, UserName } from '../../types';
-import { saveBills } from '../../utils/storage';
+import {
+  saveBills,
+  filterBillsByPrivacy,
+  filterExpensesByPrivacy,
+} from '../../utils/storage';
 import {
   formatCurrency,
   formatDateBR,
@@ -44,6 +48,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<'pending' | 'paid' | 'all'>('pending');
   const [filterCategory, setFilterCategory] = useState<'all' | ExpenseCategory>('all');
 
@@ -53,15 +58,10 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   const [dueDate, setDueDate] = useState(`${selectedMonth}-10`);
   const [barcodeOrPix, setBarcodeOrPix] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('Família');
-  const [ownerUser, setOwnerUser] = useState<UserName>(currentUser);
   const [billMode, setBillMode] = useState<'single' | 'recurring' | 'installment'>('single');
   const [totalInstallmentsStr, setTotalInstallmentsStr] = useState('12');
   const [currentInstallmentStr, setCurrentInstallmentStr] = useState('1');
   const [installmentAmountStr, setInstallmentAmountStr] = useState('');
-
-  useEffect(() => {
-    setOwnerUser(currentUser);
-  }, [currentUser]);
 
   useEffect(() => {
     if (openAddSignal > 0) {
@@ -76,14 +76,18 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
     });
   }, [selectedMonth]);
 
+  // Privacidade: Família aparece para os dois; Pessoal só aparece para o dono
+  const visibleBills = filterBillsByPrivacy(bills, currentUser);
+  const visibleExpenses = filterExpensesByPrivacy(expenses, currentUser);
+
   // Identifica contas fixas recorrentes para nunca tratá-las como dívida parcelada
   const indefiniteFixedKeys = new Set(
-    expenses
+    visibleExpenses
       .filter((e) => e.type === 'Fixo' && e.durationMonths === 'indefinite')
       .map((e) => `${e.description.trim().toLowerCase()}|${e.amount}`)
   );
 
-  const recurringBillNameCounts = bills.reduce<Record<string, number>>((acc, b) => {
+  const recurringBillNameCounts = visibleBills.reduce<Record<string, number>>((acc, b) => {
     if (!b.isInstallment) {
       const key = b.name.trim().toLowerCase();
       acc[key] = (acc[key] || 0) + 1;
@@ -101,8 +105,8 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
     return false;
   };
 
-  // Filtra estritamente pelo mês de referência
-  const allMonthBills = bills
+  // Filtra estritamente pelo mês de referência (usando apenas contas visíveis)
+  const allMonthBills = visibleBills
     .filter((b) => b.dueDate.startsWith(selectedMonth))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const monthBills =
@@ -124,7 +128,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   // Atalhos rápidos para outros meses com contas em aberto
   const otherMonthsSummary = Array.from(
     new Set(
-      bills
+      visibleBills
         .filter(
           (b) =>
             !b.dueDate.startsWith(selectedMonth) &&
@@ -137,7 +141,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   )
     .sort()
     .map((m) => {
-      const items = bills.filter(
+      const items = visibleBills.filter(
         (b) =>
           b.dueDate.startsWith(m) &&
           !b.isPaid &&
@@ -223,11 +227,10 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   };
 
   const handleDeleteBill = (id: string) => {
-    if (confirm('Deseja excluir esta conta deste mês?')) {
-      const updated = bills.filter((b) => b.id !== id);
-      saveBills(updated);
-      onUpdateBills(updated);
-    }
+    const updated = bills.filter((b) => b.id !== id);
+    saveBills(updated);
+    onUpdateBills(updated);
+    setConfirmDeleteId(null);
   };
 
   const handleAddBill = (e: React.FormEvent) => {
@@ -270,7 +273,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
           barcodeOrPix: barcodeOrPix.trim() || undefined,
           isPaid: false,
           category,
-          userId: category === 'Individual' ? ownerUser : currentUser,
+          userId: currentUser,
           isInstallment: billMode === 'installment',
           ...(billMode === 'installment'
             ? {
@@ -291,7 +294,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         barcodeOrPix: barcodeOrPix.trim() || undefined,
         isPaid: false,
         category,
-        userId: category === 'Individual' ? ownerUser : currentUser,
+        userId: currentUser,
         createdAt: baseTime,
       });
     }
@@ -314,7 +317,6 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
     setInstallmentAmountStr('');
     setBarcodeOrPix('');
     setCategory('Família');
-    setOwnerUser(currentUser);
     setBillMode('single');
     setShowAddModal(false);
   };
@@ -409,31 +411,14 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
               </button>
             </div>
 
-            {category === 'Individual' && (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOwnerUser('Mafran')}
-                  className={`min-h-[40px] rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                    ownerUser === 'Mafran'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-[#0a0d14] text-slate-400 border border-slate-800'
-                  }`}
-                >
-                  Mafran
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOwnerUser('Naiely')}
-                  className={`min-h-[40px] rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                    ownerUser === 'Naiely'
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-[#0a0d14] text-slate-400 border border-slate-800'
-                  }`}
-                >
-                  Naiely
-                </button>
-              </div>
+            {category === 'Individual' ? (
+              <p className="text-xs text-slate-400">
+                Conta pessoal de <span className="text-slate-200 font-medium">{currentUser}</span> — visível apenas nesta conta.
+              </p>
+            ) : (
+              <p className="text-xs text-slate-400">
+                Conta da família — visível para Mafran e Naiely.
+              </p>
             )}
           </div>
 
@@ -782,33 +767,55 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
 
                 {/* Ações */}
                 <div className="mt-3 pt-3 border-t border-slate-800/70 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteBill(bill.id)}
-                    aria-label="Excluir conta"
-                    className="min-h-[42px] min-w-[42px] flex items-center justify-center text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {confirmDeleteId === bill.id ? (
+                    <div className="flex items-center gap-2 w-full">
+                      <span className="text-xs text-rose-300 flex-1">Apagar esta conta?</span>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBill(bill.id)}
+                        className="min-h-[38px] px-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                      >
+                        Confirmar
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(bill.id)}
+                        aria-label="Excluir conta"
+                        className="min-h-[42px] min-w-[42px] flex items-center justify-center text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePaid(bill)}
-                    className={`flex-1 min-h-[42px] px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                      bill.isPaid
-                        ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      {bill.isPaid
-                        ? 'Desmarcar pagamento'
-                        : showAsInstallment
-                        ? `Pagar parcela (${bill.installmentCurrent}/${bill.installmentTotal})`
-                        : 'Marcar como paga'}
-                    </span>
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePaid(bill)}
+                        className={`flex-1 min-h-[42px] px-4 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                          bill.isPaid
+                            ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>
+                          {bill.isPaid
+                            ? 'Desmarcar pagamento'
+                            : showAsInstallment
+                            ? `Pagar parcela (${bill.installmentCurrent}/${bill.installmentTotal})`
+                            : 'Marcar como paga'}
+                        </span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             );

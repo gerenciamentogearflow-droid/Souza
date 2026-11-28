@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Income, UserName } from '../../types';
 import { filterIncomesByPrivacy, saveIncomes } from '../../utils/storage';
-import { formatCurrency, formatDateBR, getTodayDateStr } from '../../utils/formatters';
+import { formatCurrency, formatDateBR, formatMonthName, getTodayDateStr } from '../../utils/formatters';
 import { ReceiptModal } from '../ReceiptModal';
 import {
   Plus,
@@ -9,6 +9,7 @@ import {
   Trash2,
   FileImage,
   CheckCircle2,
+  Calendar,
   X,
 } from 'lucide-react';
 
@@ -36,6 +37,7 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
   const [category, setCategory] = useState('Salário');
   const [receiptImage, setReceiptImage] = useState<string | undefined>(undefined);
   const [selectedReceipt, setSelectedReceipt] = useState<Income | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -131,11 +133,10 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este recebimento?')) {
-      const updated = incomes.filter((i) => i.id !== id);
-      saveIncomes(updated);
-      onUpdateIncomes(updated);
-    }
+    const updated = incomes.filter((i) => i.id !== id);
+    saveIncomes(updated);
+    onUpdateIncomes(updated);
+    setConfirmDeleteId(null);
   };
 
   return (
@@ -286,11 +287,39 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
 
       {/* Lista de Recebimentos */}
       {monthIncomes.length === 0 ? (
-        <div className="p-8 text-center rounded-2xl bg-[#111726] border border-slate-800/80">
-          <p className="text-sm font-semibold text-slate-200">Nenhum recebimento neste mês</p>
-          <p className="text-xs text-slate-500 mt-1">
-            Toque em "Nova renda" para registrar entradas.
-          </p>
+        <div className="p-6 text-center rounded-2xl bg-[#111726] border border-slate-800/80 space-y-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-200">Nenhum recebimento neste mês</p>
+            <p className="text-xs text-slate-500 mt-1">
+              {visibleIncomes.length > monthIncomes.length
+                ? `Existem ${visibleIncomes.length - monthIncomes.length} recebimento(s) em outros meses.`
+                : 'Toque em "Nova renda" para registrar entradas.'}
+            </p>
+          </div>
+          {onSelectMonth && visibleIncomes.length > monthIncomes.length && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {Array.from(
+                new Set(
+                  visibleIncomes
+                    .map((i) => i.date?.substring(0, 7))
+                    .filter((m): m is string => Boolean(m && m !== selectedMonth && /^\d{4}-\d{2}$/.test(m)))
+                )
+              )
+                .sort()
+                .slice(0, 4)
+                .map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => onSelectMonth(m)}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#0a0d14] hover:bg-slate-800 border border-slate-800 text-xs text-slate-300 capitalize flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{formatMonthName(m)}</span>
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl bg-[#111726] border border-slate-800/80 divide-y divide-slate-800/70 overflow-hidden">
@@ -299,40 +328,66 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
               key={inc.id}
               className="px-4 py-3.5 flex items-center justify-between gap-3"
             >
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-white truncate">{inc.description}</p>
-                <p className="text-xs text-slate-400 mt-0.5 truncate">
-                  {formatDateBR(inc.date)} · {inc.userId} · {inc.category || 'Renda'}
-                </p>
-              </div>
+              {confirmDeleteId === inc.id ? (
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <span className="text-xs text-rose-300 truncate">
+                    Apagar receita "{inc.description}"?
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[36px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(inc.id)}
+                      className="min-h-[36px] px-3 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                    >
+                      Apagar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white truncate">{inc.description}</p>
+                    <p className="text-xs text-slate-400 mt-0.5 truncate">
+                      {formatDateBR(inc.date)} · {inc.userId} · {inc.category || 'Renda'}
+                    </p>
+                  </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-sm font-bold text-emerald-400 font-mono-nums mr-1">
-                  +{formatCurrency(inc.amount)}
-                </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-sm font-bold text-emerald-400 font-mono-nums mr-1">
+                      +{formatCurrency(inc.amount)}
+                    </span>
 
-                {inc.receiptImage && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedReceipt(inc)}
-                    title="Ver comprovante"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    <FileImage className="w-4 h-4" />
-                  </button>
-                )}
+                    {inc.receiptImage && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedReceipt(inc)}
+                        title="Ver comprovante"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
+                      >
+                        <FileImage className="w-4 h-4" />
+                      </button>
+                    )}
 
-                {inc.userId === currentUser && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(inc.id)}
-                    aria-label="Excluir recebimento"
-                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(inc.id)}
+                      aria-label="Apagar receita"
+                      title="Apagar receita"
+                      className="min-h-[36px] px-2.5 flex items-center gap-1 rounded-lg text-rose-400 hover:bg-rose-500/10 text-xs font-medium transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Apagar</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ))}
         </div>
