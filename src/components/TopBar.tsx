@@ -64,7 +64,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="sticky top-0 z-40 bg-[#0a0d14]/90 backdrop-blur-md border-b border-slate-800/70">
-      <div className="max-w-lg mx-auto h-14 px-4 flex items-center justify-between gap-4">
+      <div className="max-w-xl md:max-w-3xl mx-auto h-14 px-4 flex items-center justify-between gap-4">
         {/* Brand */}
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-[#111726] border border-slate-800 flex items-center justify-center font-bold text-emerald-400 text-sm shrink-0">

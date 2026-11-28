@@ -1,230 +1,189 @@
-import React, { useState } from 'react';
-import { Bill, Expense, Income, UserName } from '../../types';
-import { formatCurrency, formatMonthName, getNextMonthStr, getPreviousMonthStr, getCurrentMonthStr } from '../../utils/formatters';
-import {
-  Calendar,
-  TrendingDown,
-  CreditCard,
-  Layers,
-  Users,
-  User,
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  ArrowRight,
-  CheckCircle2,
-} from 'lucide-react';
+import React from 'react';
+import { Bill, Expense } from '../../types';
+import { formatCurrency, formatDateBR } from '../../utils/formatters';
 
 interface FutureProjectionsProps {
-  currentUser: UserName;
   expenses: Expense[];
   bills: Bill[];
-  incomes: Income[];
   selectedMonth: string;
-  onSelectMonth: (month: string) => void;
 }
 
 export const FutureProjections: React.FC<FutureProjectionsProps> = ({
-  currentUser,
   expenses,
   bills,
-  incomes,
   selectedMonth,
-  onSelectMonth,
 }) => {
-  // Local viewing month for projection (defaults to selectedMonth)
-  const [viewingMonth, setViewingMonth] = useState<string>(selectedMonth);
+  // 1. Despesas lançadas diretamente no mês
+  const directExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
 
-  // Helper to get expenses & bills for targetMonth (YYYY-MM)
-  const getMonthProjections = (targetMonth: string) => {
-    // 1. Regular expenses explicitly on this month
-    const directExpenses = expenses.filter((e) => e.date.startsWith(targetMonth));
+  // 2. Projeção de despesas fixas recorrentes para o mês selecionado
+  const fixedTemplates = expenses.filter((e) => e.type === 'Fixo');
+  const recurringGenerated: Expense[] = [];
 
-    // 2. Fixed expenses projection
-    const fixedTemplates = expenses.filter((e) => e.type === 'Fixo');
-    const recurringGenerated: Expense[] = [];
+  fixedTemplates.forEach((template) => {
+    const alreadyExists = directExpenses.some(
+      (e) => e.description === template.description && e.amount === template.amount
+    );
+    const alreadyProjected = recurringGenerated.some(
+      (e) => e.description === template.description && e.amount === template.amount
+    );
+    if (!alreadyExists && !alreadyProjected) {
+      const [startYearStr, startMonthStr] = template.date.split('-');
+      const startTotal = parseInt(startYearStr, 10) * 12 + (parseInt(startMonthStr, 10) - 1);
 
-    fixedTemplates.forEach((template) => {
-      const alreadyExists = directExpenses.some((e) => e.description === template.description && e.amount === template.amount);
-      if (!alreadyExists) {
-        const [startYearStr, startMonthStr] = template.date.split('-');
-        const startTotal = parseInt(startYearStr, 10) * 12 + (parseInt(startMonthStr, 10) - 1);
+      const [targetYearStr, targetMonthStr] = selectedMonth.split('-');
+      const targetTotal = parseInt(targetYearStr, 10) * 12 + (parseInt(targetMonthStr, 10) - 1);
 
-        const [targetYearStr, targetMonthStr] = targetMonth.split('-');
-        const targetTotal = parseInt(targetYearStr, 10) * 12 + (parseInt(targetMonthStr, 10) - 1);
-
-        if (targetTotal >= startTotal) {
-          const diffMonths = targetTotal - startTotal;
-          const duration = template.durationMonths;
-          if (duration === 'indefinite' || (typeof duration === 'number' && diffMonths < duration)) {
-            const dueDay = template.dueDay || 10;
-            recurringGenerated.push({
-              ...template,
-              id: `proj-${template.id}-${targetMonth}`,
-              date: `${targetMonth}-${String(dueDay).padStart(2, '0')}`,
-            });
-          }
+      if (targetTotal >= startTotal) {
+        const diffMonths = targetTotal - startTotal;
+        const duration = template.durationMonths;
+        if (duration === 'indefinite' || (typeof duration === 'number' && diffMonths < duration)) {
+          const dueDay = template.dueDay || 10;
+          recurringGenerated.push({
+            ...template,
+            id: `proj-${template.id}-${selectedMonth}`,
+            date: `${selectedMonth}-${String(dueDay).padStart(2, '0')}`,
+          });
         }
       }
-    });
+    }
+  });
 
-    const allMonthExpenses = [...directExpenses, ...recurringGenerated];
-    const totalExpenses = allMonthExpenses.reduce((acc, e) => acc + e.amount, 0);
+  const allMonthExpenses = [...directExpenses, ...recurringGenerated];
+  const totalExpenses = allMonthExpenses.reduce((acc, e) => acc + e.amount, 0);
 
-    // 3. Bills due in targetMonth
-    const targetBills = bills.filter((b) => b.dueDate.startsWith(targetMonth));
-    const totalBills = targetBills.reduce((acc, b) => acc + b.amount, 0);
+  // Contas agendadas no mês
+  const targetBills = bills
+    .filter((b) => b.dueDate.startsWith(selectedMonth))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const totalBills = targetBills.reduce((acc, b) => acc + b.amount, 0);
 
-    // 4. Credit card expenses
-    const creditExpenses = allMonthExpenses.filter((e) => e.paymentMethod === 'Crédito');
-    const totalCredit = creditExpenses.reduce((acc, e) => acc + e.amount, 0);
-
-    // 5. Category breakdown
-    const familiaTotal = allMonthExpenses
-      .filter((e) => e.category === 'Família')
-      .reduce((acc, e) => acc + e.amount, 0);
-
-    const individualTotal = allMonthExpenses
-      .filter((e) => e.category === 'Individual')
-      .reduce((acc, e) => acc + e.amount, 0);
-
-    return {
-      allMonthExpenses,
-      targetBills,
-      totalExpenses,
-      totalBills,
-      totalCredit,
-      familiaTotal,
-      individualTotal,
-    };
-  };
-
-  const projectionData = getMonthProjections(viewingMonth);
+  const totalCredit = allMonthExpenses
+    .filter((e) => e.paymentMethod === 'Crédito')
+    .reduce((acc, e) => acc + e.amount, 0);
+  const familiaTotal = allMonthExpenses
+    .filter((e) => e.category === 'Família')
+    .reduce((acc, e) => acc + e.amount, 0);
+  const individualTotal = allMonthExpenses
+    .filter((e) => e.category === 'Individual')
+    .reduce((acc, e) => acc + e.amount, 0);
 
   return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Seletor de Mês (Navegação Mês a Mês) */}
-      <div className="p-3 rounded-2xl bg-[#111726] border border-slate-800 flex items-center justify-between shadow-lg">
-        <button
-          onClick={() => setViewingMonth(getPreviousMonthStr(viewingMonth))}
-          className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
-          title="Mês anterior"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-
-        <div className="text-center">
-          <span className="text-[10px] text-blue-400 font-bold uppercase tracking-wider block">
-            Projeção Futura
-          </span>
-          <span className="text-sm font-bold text-white capitalize">
-            {formatMonthName(viewingMonth)}
-          </span>
+    <div className="space-y-4">
+      {/* Resumo Previsto do Mês */}
+      <section className="p-5 rounded-2xl bg-[#111726] border border-slate-800/80 space-y-4">
+        <div>
+          <span className="text-xs text-slate-400">Despesas previstas no mês</span>
+          <div className="text-3xl font-bold text-white font-mono-nums mt-1">
+            {formatCurrency(totalExpenses)}
+          </div>
+          {totalBills > 0 && (
+            <p className="text-xs text-slate-400 mt-1">
+              Contas agendadas em Pagar:{' '}
+              <span className="text-amber-400 font-mono-nums font-semibold">
+                {formatCurrency(totalBills)}
+              </span>
+            </p>
+          )}
         </div>
 
-        <button
-          onClick={() => setViewingMonth(getNextMonthStr(viewingMonth))}
-          className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
-          title="Próximo mês"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
-      </div>
-
-
-
-      {/* Main KPI Card: Total Projetado no Mês */}
-      <div className="p-5 rounded-3xl bg-gradient-to-br from-[#162238] via-[#111827] to-[#0c101b] border border-blue-500/30 relative overflow-hidden shadow-xl">
-        <div className="absolute top-0 right-0 w-44 h-44 bg-blue-500/10 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none" />
-
-        <div className="flex items-start justify-between relative z-10">
+        <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-800/80 text-xs">
           <div>
-            <span className="text-xs font-semibold text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              Total Despesas Previstas ({formatMonthName(viewingMonth)})
+            <span className="text-slate-400 block">Família</span>
+            <span className="text-sm font-semibold text-white font-mono-nums mt-0.5 block">
+              {formatCurrency(familiaTotal)}
             </span>
-            <div className="text-3xl font-black text-white font-mono-nums mt-1">
-              {formatCurrency(projectionData.totalExpenses)}
-            </div>
           </div>
-
-          <div className="w-11 h-11 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
-            <Calendar className="w-5 h-5" />
+          <div className="border-l border-slate-800/80 pl-3">
+            <span className="text-slate-400 block">Pessoal</span>
+            <span className="text-sm font-semibold text-white font-mono-nums mt-0.5 block">
+              {formatCurrency(individualTotal)}
+            </span>
           </div>
-        </div>
-
-        {/* Breakdown de Categorias */}
-        <div className="mt-5 pt-4 border-t border-slate-800/80 grid grid-cols-3 gap-2 relative z-10 text-xs">
-          <div className="p-2.5 rounded-2xl bg-[#0a0d14] border border-slate-800">
-            <div className="text-[10px] text-slate-400 flex items-center gap-1">
-              <Users className="w-3 h-3 text-blue-400" />
-              <span>Família</span>
-            </div>
-            <div className="text-xs font-bold text-blue-400 font-mono-nums mt-1">
-              {formatCurrency(projectionData.familiaTotal)}
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded-2xl bg-[#0a0d14] border border-slate-800">
-            <div className="text-[10px] text-slate-400 flex items-center gap-1">
-              <User className="w-3 h-3 text-amber-400" />
-              <span>Individual</span>
-            </div>
-            <div className="text-xs font-bold text-amber-400 font-mono-nums mt-1">
-              {formatCurrency(projectionData.individualTotal)}
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded-2xl bg-[#0a0d14] border border-slate-800">
-            <div className="text-[10px] text-slate-400 flex items-center gap-1">
-              <CreditCard className="w-3 h-3 text-purple-400" />
-              <span>Crédito</span>
-            </div>
-            <div className="text-xs font-bold text-purple-300 font-mono-nums mt-1">
-              {formatCurrency(projectionData.totalCredit)}
-            </div>
+          <div className="border-l border-slate-800/80 pl-3">
+            <span className="text-slate-400 block">Crédito</span>
+            <span className="text-sm font-semibold text-white font-mono-nums mt-0.5 block">
+              {formatCurrency(totalCredit)}
+            </span>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Lista de Despesas e Contas do Mês Visualizado */}
-      <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold text-slate-200">
-            Despesas e Contas Previstas ({projectionData.allMonthExpenses.length})
-          </h4>
-          <span className="text-xs font-mono-nums text-slate-400">
-            {formatCurrency(projectionData.totalExpenses)}
+      {/* Despesas Previstas */}
+      <section className="rounded-2xl bg-[#111726] border border-slate-800/80 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-800/70 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-white">
+            Despesas previstas ({allMonthExpenses.length})
+          </h3>
+          <span className="text-xs text-slate-400 font-mono-nums">
+            {formatCurrency(totalExpenses)}
           </span>
         </div>
 
-        {projectionData.allMonthExpenses.length === 0 ? (
-          <div className="p-8 text-center">
-            <Calendar className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-xs font-semibold text-slate-300">Nenhuma despesa ou conta projetada para este mês.</p>
-            <p className="text-[11px] text-slate-500 mt-1">Cadastre gastos fixos ou parcelamentos para visualizá-los aqui.</p>
-          </div>
+        {allMonthExpenses.length === 0 ? (
+          <p className="text-xs text-slate-500 text-center py-8">
+            Nenhuma despesa prevista para este mês. Use as setas do mês acima para ver meses futuros.
+          </p>
         ) : (
-          <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-            {projectionData.allMonthExpenses.map((exp, idx) => (
+          <div className="divide-y divide-slate-800/70">
+            {allMonthExpenses.map((exp, idx) => (
               <div
                 key={exp.id || idx}
-                className="p-3 rounded-2xl bg-[#0a0d14] border border-slate-800/80 flex items-center justify-between text-xs"
+                className="px-5 py-3 flex items-center justify-between gap-3"
               >
-                <div className="min-w-0 pr-2 flex-1">
-                  <p className="font-semibold text-white break-words">{exp.description}</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    Vencimento dia {exp.date.split('-')[2] || '10'} · Por {exp.userId} · {exp.category} · {exp.paymentMethod} {exp.type === 'Fixo' ? '· 📌 Fixo' : ''}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-white truncate">{exp.description}</p>
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    Dia {exp.date.split('-')[2] || '10'} · {exp.userId} ·{' '}
+                    {exp.category === 'Individual' ? 'Pessoal' : 'Família'} · {exp.paymentMethod}
+                    {exp.type === 'Fixo' ? ' · Fixo' : ''}
                   </p>
                 </div>
-                <span className="font-bold text-rose-400 font-mono-nums shrink-0">
+                <span className="text-sm font-semibold text-rose-400 font-mono-nums shrink-0">
                   -{formatCurrency(exp.amount)}
                 </span>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
+
+      {/* Contas Agendadas no Mês */}
+      {targetBills.length > 0 && (
+        <section className="rounded-2xl bg-[#111726] border border-slate-800/80 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-800/70 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-white">
+              Contas agendadas ({targetBills.length})
+            </h3>
+            <span className="text-xs text-amber-400 font-mono-nums font-semibold">
+              {formatCurrency(totalBills)}
+            </span>
+          </div>
+
+          <div className="divide-y divide-slate-800/70">
+            {targetBills.map((bill) => (
+              <div
+                key={bill.id}
+                className="px-5 py-3 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-white truncate">{bill.name}</p>
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    Vence {formatDateBR(bill.dueDate)} ·{' '}
+                    {bill.category === 'Individual'
+                      ? `Pessoal${bill.userId ? ` (${bill.userId})` : ''}`
+                      : 'Família'}
+                    {bill.isPaid ? ' · Paga' : ' · Pendente'}
+                  </p>
+                </div>
+                <span className="text-sm font-semibold text-amber-400 font-mono-nums shrink-0">
+                  {formatCurrency(bill.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

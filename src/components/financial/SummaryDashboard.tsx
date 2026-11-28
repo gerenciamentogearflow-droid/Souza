@@ -1,26 +1,8 @@
 import React from 'react';
 import { Bill, Expense, Income, UserName } from '../../types';
 import { filterIncomesByPrivacy } from '../../utils/storage';
-import {
-  formatCurrency,
-  formatDateBR,
-  formatMonthName,
-  getNextMonthStr,
-  getPreviousMonthStr,
-} from '../../utils/formatters';
-import {
-  TrendingUp,
-  TrendingDown,
-  Users,
-  User,
-  CreditCard,
-  ChevronLeft,
-  ChevronRight,
-  ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  PieChart,
-} from 'lucide-react';
+import { formatCurrency, formatDateBR, getNextMonthStr } from '../../utils/formatters';
+import { CreditCard } from 'lucide-react';
 
 interface SummaryDashboardProps {
   currentUser: UserName;
@@ -28,7 +10,6 @@ interface SummaryDashboardProps {
   bills: Bill[];
   incomes: Income[];
   selectedMonth: string;
-  onSelectMonth: (month: string) => void;
 }
 
 export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
@@ -37,13 +18,10 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
   bills,
   incomes,
   selectedMonth,
-  onSelectMonth,
 }) => {
-  // 1. Despesas do mês selecionado
   const monthExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
   const totalGasto = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
 
-  // 2. Por usuário
   const totalMafran = monthExpenses
     .filter((e) => e.userId === 'Mafran')
     .reduce((acc, e) => acc + e.amount, 0);
@@ -52,7 +30,6 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
     .filter((e) => e.userId === 'Naiely')
     .reduce((acc, e) => acc + e.amount, 0);
 
-  // 3. Família vs Individual
   const totalFamilia = monthExpenses
     .filter((e) => e.category === 'Família')
     .reduce((acc, e) => acc + e.amount, 0);
@@ -61,256 +38,171 @@ export const SummaryDashboard: React.FC<SummaryDashboardProps> = ({
     .filter((e) => e.category === 'Individual')
     .reduce((acc, e) => acc + e.amount, 0);
 
-  // 4. Pago vs Pendente (em contas do mês)
   const monthBills = bills.filter((b) => b.dueDate.startsWith(selectedMonth));
   const totalPago = monthBills
     .filter((b) => b.isPaid)
     .reduce((acc, b) => acc + b.amount, 0);
-
   const totalPendente = monthBills
     .filter((b) => !b.isPaid)
     .reduce((acc, b) => acc + b.amount, 0);
 
-  // 5. Recebimentos com privacidade
   const visibleIncomes = filterIncomesByPrivacy(incomes, currentUser);
   const monthIncomes = visibleIncomes.filter((i) => i.date.startsWith(selectedMonth));
   const totalRecebido = monthIncomes.reduce((acc, i) => acc + i.amount, 0);
 
-  // 6. Fatura do próximo mês (crédito)
   const totalCreditoProximoMes = monthExpenses
     .filter((e) => e.paymentMethod === 'Crédito')
     .reduce((acc, e) => acc + e.amount, 0);
 
-  // Percentuais para barras visuais
   const pctMafran = totalGasto > 0 ? (totalMafran / totalGasto) * 100 : 50;
-  const pctFamilia = totalGasto > 0 ? (totalFamilia / totalGasto) * 100 : 50;
 
   return (
     <div className="space-y-4">
-      {/* Seletor de Mês */}
-      <div className="p-2 rounded-2xl bg-[#111726] border border-slate-800 flex items-center justify-between">
-        <button
-          onClick={() => onSelectMonth(getPreviousMonthStr(selectedMonth))}
-          className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors"
-          title="Mês anterior"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-
-        <div className="text-center">
-          <span className="text-xs text-slate-400 block font-medium">Período de Referência</span>
-          <span className="text-sm font-bold text-white capitalize">
-            {formatMonthName(selectedMonth)}
-          </span>
+      {/* Resumo Financeiro Principal */}
+      <section className="p-5 rounded-2xl bg-[#111726] border border-slate-800/80 space-y-4">
+        <div>
+          <span className="text-xs text-slate-400">Total gasto no mês</span>
+          <div className="text-3xl font-bold text-white font-mono-nums mt-1">
+            {formatCurrency(totalGasto)}
+          </div>
         </div>
 
-        <button
-          onClick={() => onSelectMonth(getNextMonthStr(selectedMonth))}
-          className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors"
-          title="Próximo mês"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* Main KPI Card: Total Gasto no Mês */}
-      <div className="p-5 rounded-3xl bg-gradient-to-b from-[#141b2f] to-[#0e1424] border border-slate-800 relative overflow-hidden shadow-xl">
-        <div className="flex items-start justify-between">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-800/80">
           <div>
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Total Gasto no Mês
+            <span className="text-xs text-slate-400 block">Receitas</span>
+            <span className="text-sm font-semibold font-mono-nums text-emerald-400 mt-0.5 block">
+              {formatCurrency(totalRecebido)}
             </span>
-            <div className="text-3xl font-black text-white font-mono-nums mt-1">
-              {formatCurrency(totalGasto)}
-            </div>
           </div>
-          <div className="w-10 h-10 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
-            <TrendingDown className="w-5 h-5" />
+          <div>
+            <span className="text-xs text-slate-400 block">Saldo</span>
+            <span
+              className={`text-sm font-semibold font-mono-nums mt-0.5 block ${
+                totalRecebido - totalGasto >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              }`}
+            >
+              {formatCurrency(totalRecebido - totalGasto)}
+            </span>
+          </div>
+          <div>
+            <span className="text-xs text-slate-400 block">Contas pagas</span>
+            <span className="text-sm font-semibold font-mono-nums text-slate-200 mt-0.5 block">
+              {formatCurrency(totalPago)}
+            </span>
+          </div>
+          <div>
+            <span className="text-xs text-slate-400 block">Contas a pagar</span>
+            <span className="text-sm font-semibold font-mono-nums text-amber-400 mt-0.5 block">
+              {formatCurrency(totalPendente)}
+            </span>
           </div>
         </div>
+      </section>
 
-        {/* Saldo Líquido Estimado */}
-        {totalRecebido > 0 && (
-          <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-            <div className="text-slate-400">
-              Receita visível:{' '}
-              <span className="text-emerald-400 font-semibold font-mono-nums">
-                {formatCurrency(totalRecebido)}
-              </span>
+      {/* Divisão por Pessoa e por Destino */}
+      <section className="p-5 rounded-2xl bg-[#111726] border border-slate-800/80 space-y-5">
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-200">Por pessoa</span>
+            <span className="text-slate-500 font-mono-nums">
+              {monthExpenses.length} {monthExpenses.length === 1 ? 'despesa' : 'despesas'}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <span className="text-xs text-slate-400">Mafran ({pctMafran.toFixed(0)}%)</span>
+              <div className="text-base font-bold text-white font-mono-nums">
+                {formatCurrency(totalMafran)}
+              </div>
             </div>
             <div className="text-right">
-              <span className="text-slate-400">Saldo: </span>
-              <span
-                className={`font-bold font-mono-nums ${
-                  totalRecebido - totalGasto >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                }`}
-              >
-                {formatCurrency(totalRecebido - totalGasto)}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Grid: Mafran vs Naiely */}
-      <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-300">Gastos por Pessoa</span>
-          <span className="text-[11px] text-slate-500 font-mono-nums">
-            {monthExpenses.length} despesas
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="p-3 rounded-2xl bg-[#0a0d14] border border-slate-800/80">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400 mb-1">
-              <div className="w-4 h-4 rounded-full bg-emerald-500/20 flex items-center justify-center text-[10px]">
-                M
+              <span className="text-xs text-slate-400">Naiely ({(100 - pctMafran).toFixed(0)}%)</span>
+              <div className="text-base font-bold text-white font-mono-nums">
+                {formatCurrency(totalNaiely)}
               </div>
-              <span>Mafran</span>
-            </div>
-            <div className="text-lg font-black text-white font-mono-nums">
-              {formatCurrency(totalMafran)}
-            </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">
-              {pctMafran.toFixed(0)}% do total
             </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#0a0d14] border border-slate-800/80">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-purple-400 mb-1">
-              <div className="w-4 h-4 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px]">
-                N
-              </div>
-              <span>Naiely</span>
-            </div>
-            <div className="text-lg font-black text-white font-mono-nums">
-              {formatCurrency(totalNaiely)}
-            </div>
-            <div className="text-[10px] text-slate-500 mt-0.5">
-              {(100 - pctMafran).toFixed(0)}% do total
-            </div>
+          <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden flex">
+            <div className="h-full bg-emerald-500" style={{ width: `${pctMafran}%` }} />
+            <div className="h-full bg-slate-400" style={{ width: `${100 - pctMafran}%` }} />
           </div>
         </div>
 
-        {/* Visual Bar Ratio */}
-        <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
-          <div
-            className="h-full bg-emerald-500 transition-all duration-500"
-            style={{ width: `${pctMafran}%` }}
-          />
-          <div
-            className="h-full bg-purple-500 transition-all duration-500"
-            style={{ width: `${100 - pctMafran}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Grid: Família vs Individual & Pago vs Pendente */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Família vs Individual */}
-        <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-            <Users className="w-3.5 h-3.5 text-blue-400" />
-            <span>Destino</span>
-          </div>
-
+        <div className="pt-4 border-t border-slate-800/80 grid grid-cols-2 gap-4">
           <div>
-            <div className="text-xs text-slate-400">Família</div>
-            <div className="text-sm font-bold text-blue-400 font-mono-nums">
+            <span className="text-xs text-slate-400 block">Família</span>
+            <span className="text-base font-bold text-white font-mono-nums mt-0.5 block">
               {formatCurrency(totalFamilia)}
-            </div>
+            </span>
           </div>
-
-          <div className="pt-1 border-t border-slate-800">
-            <div className="text-xs text-slate-400">Individual</div>
-            <div className="text-sm font-bold text-amber-400 font-mono-nums">
+          <div className="border-l border-slate-800/80 pl-4">
+            <span className="text-xs text-slate-400 block">Pessoal</span>
+            <span className="text-base font-bold text-white font-mono-nums mt-0.5 block">
               {formatCurrency(totalIndividual)}
-            </div>
+            </span>
           </div>
         </div>
+      </section>
 
-        {/* Pago vs Pendente */}
-        <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Status Contas</span>
-          </div>
-
-          <div>
-            <div className="text-xs text-slate-400">Total Pago</div>
-            <div className="text-sm font-bold text-emerald-400 font-mono-nums">
-              {formatCurrency(totalPago)}
-            </div>
-          </div>
-
-          <div className="pt-1 border-t border-slate-800">
-            <div className="text-xs text-slate-400">Pendente</div>
-            <div className="text-sm font-bold text-rose-400 font-mono-nums">
-              {formatCurrency(totalPendente)}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Próxima Fatura de Cartão */}
+      {/* Fatura de Cartão do Próximo Mês */}
       {totalCreditoProximoMes > 0 && (
-        <div className="p-4 rounded-3xl bg-purple-950/20 border border-purple-800/40 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
-              <CreditCard className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs font-bold text-purple-200">
-                Fatura do Próximo Mês ({getNextMonthStr(selectedMonth)})
-              </span>
-              <p className="text-[11px] text-slate-400">
-                Lançamentos no crédito calculados automaticamente
+        <section className="p-4 rounded-2xl bg-[#111726] border border-slate-800/80 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <CreditCard className="w-5 h-5 text-slate-300 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-white">
+                Fatura do próximo mês ({getNextMonthStr(selectedMonth)})
+              </p>
+              <p className="text-xs text-slate-400 truncate">
+                Compras no crédito deste período
               </p>
             </div>
           </div>
-          <div className="text-base font-black text-purple-300 font-mono-nums">
+          <span className="text-base font-bold text-white font-mono-nums shrink-0">
             {formatCurrency(totalCreditoProximoMes)}
-          </div>
-        </div>
+          </span>
+        </section>
       )}
 
-      {/* Lista de Todas as Despesas Acumuladas do Mês */}
-      <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 space-y-3">
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-bold text-slate-200">
-            Despesas Acumuladas no Mês ({monthExpenses.length})
-          </h4>
-          <span className="text-[11px] text-slate-400 font-mono-nums">
+      {/* Lista de Despesas do Mês */}
+      <section className="rounded-2xl bg-[#111726] border border-slate-800/80 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-800/70 flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-white">
+            Lançamentos do mês ({monthExpenses.length})
+          </h3>
+          <span className="text-xs text-slate-400 font-mono-nums">
             {formatCurrency(totalGasto)}
           </span>
         </div>
 
         {monthExpenses.length === 0 ? (
-          <p className="text-xs text-slate-500 text-center py-4">
+          <p className="text-xs text-slate-500 text-center py-8">
             Nenhuma despesa lançada neste mês.
           </p>
         ) : (
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          <div className="divide-y divide-slate-800/70 max-h-80 overflow-y-auto">
             {monthExpenses.map((exp) => (
               <div
                 key={exp.id}
-                className="p-2.5 rounded-xl bg-[#0a0d14] border border-slate-800/70 flex items-center justify-between text-xs"
+                className="px-5 py-3 flex items-center justify-between gap-3 text-xs"
               >
-                <div className="min-w-0 pr-2 flex-1">
-                  <p className="font-semibold text-white break-words">{exp.description}</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {formatDateBR(exp.date)} · Por {exp.userId} · {exp.category} · {exp.paymentMethod}
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-white truncate">{exp.description}</p>
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">
+                    {formatDateBR(exp.date)} · {exp.userId} ·{' '}
+                    {exp.category === 'Individual' ? 'Pessoal' : 'Família'} · {exp.paymentMethod}
                   </p>
                 </div>
-                <span className="font-bold text-rose-400 font-mono-nums shrink-0">
+                <span className="text-sm font-semibold text-rose-400 font-mono-nums shrink-0">
                   -{formatCurrency(exp.amount)}
                 </span>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };

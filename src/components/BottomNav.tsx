@@ -15,8 +15,8 @@ const NAV_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'home', label: 'Início', icon: Home },
-  { id: 'financial', label: 'Financeiro', icon: Wallet },
   { id: 'bills', label: 'Pagar', icon: CreditCard },
+  { id: 'financial', label: 'Financeiro', icon: Wallet },
   { id: 'market', label: 'Mercado', icon: ShoppingCart },
 ];
 
@@ -30,7 +30,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       aria-label="Navegação principal"
       className="fixed bottom-0 left-0 right-0 z-40 bg-[#0a0d14]/92 backdrop-blur-md border-t border-slate-800/70"
     >
-      <div className="max-w-lg mx-auto grid grid-cols-4 items-center h-16 px-2">
+      <div className="max-w-xl md:max-w-3xl mx-auto grid grid-cols-4 items-center h-16 px-2">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
           return (

@@ -1,18 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Bill, Expense, Income, UserName } from '../../types';
+import { MonthBar } from '../MonthBar';
 import { SummaryDashboard } from './SummaryDashboard';
 import { IncomeManager } from './IncomeManager';
 import { ExpenseManager } from './ExpenseManager';
-import { BillsPaymentArea } from './BillsPaymentArea';
 import { FutureProjections } from './FutureProjections';
-import {
-  PieChart,
-  TrendingUp,
-  Receipt,
-  CreditCard,
-  ArrowLeft,
-  Calendar,
-} from 'lucide-react';
+
+export type FinancialSubTab = 'summary' | 'expenses' | 'incomes' | 'projection';
 
 interface FinancialModuleProps {
   currentUser: UserName;
@@ -24,9 +18,17 @@ interface FinancialModuleProps {
   onUpdateIncomes: (newIncomes: Income[]) => void;
   selectedMonth: string;
   onSelectMonth: (month: string) => void;
-  onBackToHome: () => void;
-  initialSubTab?: 'summary' | 'incomes' | 'expenses' | 'bills' | 'projection';
+  activeSubTab: FinancialSubTab;
+  onChangeSubTab: (tab: FinancialSubTab) => void;
+  openAddSignal?: number;
 }
+
+const SUB_TABS: { id: FinancialSubTab; label: string }[] = [
+  { id: 'summary', label: 'Resumo' },
+  { id: 'expenses', label: 'Gastos' },
+  { id: 'incomes', label: 'Renda' },
+  { id: 'projection', label: 'Futuro' },
+];
 
 export const FinancialModule: React.FC<FinancialModuleProps> = ({
   currentUser,
@@ -38,115 +40,52 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
   onUpdateIncomes,
   selectedMonth,
   onSelectMonth,
-  onBackToHome,
-  initialSubTab = 'summary',
+  activeSubTab,
+  onChangeSubTab,
+  openAddSignal = 0,
 }) => {
-  const [subTab, setSubTab] = useState<'summary' | 'incomes' | 'expenses' | 'bills' | 'projection'>(initialSubTab);
-
-  useEffect(() => {
-    setSubTab(initialSubTab);
-  }, [initialSubTab]);
-
-  const pendingBillsCount = bills.filter(
-    (b) => !b.isPaid && b.dueDate.startsWith(selectedMonth)
-  ).length;
-
   return (
-    <div className="space-y-4 pb-20 animate-fade-in">
-      {/* Header do Módulo Financeiro */}
-      <div className="flex items-center justify-between">
-        <button
-          onClick={onBackToHome}
-          className="flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Voltar ao Início</span>
-        </button>
+    <div className="space-y-5">
+      {/* Cabeçalho Unificado com Seletor de Mês */}
+      <MonthBar
+        title="Financeiro"
+        selectedMonth={selectedMonth}
+        onSelectMonth={onSelectMonth}
+      />
 
-        <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-          Módulo Financeiro
-        </span>
+      {/* Controle Segmentado Limpo (4 abas sem sobreposição com Pagar) */}
+      <div className="grid grid-cols-4 gap-1 p-1 bg-[#111726] rounded-xl border border-slate-800/80">
+        {SUB_TABS.map((tab) => {
+          const isActive = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChangeSubTab(tab.id)}
+              className={`min-h-[40px] px-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                isActive
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Navegação por Subtabs */}
-      <div className="grid grid-cols-5 gap-1 p-1 bg-[#111726] rounded-2xl border border-slate-800">
-        <button
-          onClick={() => setSubTab('summary')}
-          className={`py-2 px-1 rounded-xl text-center text-xs font-bold transition-all flex flex-col items-center gap-1 cursor-pointer ${
-            subTab === 'summary'
-              ? 'bg-slate-200 text-slate-950 shadow-md'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <PieChart className="w-3.5 h-3.5" />
-          <span className="text-[10px] truncate">Resumo</span>
-        </button>
-
-        <button
-          onClick={() => setSubTab('expenses')}
-          className={`py-2 px-1 rounded-xl text-center text-xs font-bold transition-all flex flex-col items-center gap-1 cursor-pointer ${
-            subTab === 'expenses'
-              ? 'bg-rose-500 text-white shadow-md shadow-rose-500/20'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Receipt className="w-3.5 h-3.5" />
-          <span className="text-[10px] truncate">Gastos</span>
-        </button>
-
-        <button
-          onClick={() => setSubTab('bills')}
-          className={`py-2 px-1 rounded-xl text-center text-xs font-bold transition-all flex flex-col items-center gap-1 relative cursor-pointer ${
-            subTab === 'bills'
-              ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <CreditCard className="w-3.5 h-3.5" />
-          <span className="text-[10px] truncate">Pagar</span>
-          {pendingBillsCount > 0 && (
-            <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-amber-400" />
-          )}
-        </button>
-
-        <button
-          onClick={() => setSubTab('projection')}
-          className={`py-2 px-1 rounded-xl text-center text-xs font-bold transition-all flex flex-col items-center gap-1 cursor-pointer ${
-            subTab === 'projection'
-              ? 'bg-blue-500 text-white shadow-md shadow-blue-500/20'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5" />
-          <span className="text-[10px] truncate">Futuro</span>
-        </button>
-
-        <button
-          onClick={() => setSubTab('incomes')}
-          className={`py-2 px-1 rounded-xl text-center text-xs font-bold transition-all flex flex-col items-center gap-1 cursor-pointer ${
-            subTab === 'incomes'
-              ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <TrendingUp className="w-3.5 h-3.5" />
-          <span className="text-[10px] truncate">Renda</span>
-        </button>
-      </div>
-
-      {/* Conteúdo das Subtabs */}
-      {subTab === 'summary' && (
+      {/* Conteúdo da Aba Ativa */}
+      {activeSubTab === 'summary' && (
         <SummaryDashboard
           currentUser={currentUser}
           expenses={expenses}
           bills={bills}
           incomes={incomes}
           selectedMonth={selectedMonth}
-          onSelectMonth={onSelectMonth}
         />
       )}
 
-      {subTab === 'expenses' && (
+      {activeSubTab === 'expenses' && (
         <ExpenseManager
           currentUser={currentUser}
           expenses={expenses}
@@ -156,38 +95,26 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
           onUpdateBills={onUpdateBills}
           selectedMonth={selectedMonth}
           onSelectMonth={onSelectMonth}
+          openAddSignal={activeSubTab === 'expenses' ? openAddSignal : 0}
         />
       )}
 
-      {subTab === 'bills' && (
-        <BillsPaymentArea
-          currentUser={currentUser}
-          bills={bills}
-          expenses={expenses}
-          onUpdateBills={onUpdateBills}
-          selectedMonth={selectedMonth}
-          onSelectMonth={onSelectMonth}
-        />
-      )}
-
-      {subTab === 'projection' && (
-        <FutureProjections
-          currentUser={currentUser}
-          expenses={expenses}
-          bills={bills}
-          incomes={incomes}
-          selectedMonth={selectedMonth}
-          onSelectMonth={onSelectMonth}
-        />
-      )}
-
-      {subTab === 'incomes' && (
+      {activeSubTab === 'incomes' && (
         <IncomeManager
           currentUser={currentUser}
           incomes={incomes}
           onUpdateIncomes={onUpdateIncomes}
           selectedMonth={selectedMonth}
           onSelectMonth={onSelectMonth}
+          openAddSignal={activeSubTab === 'incomes' ? openAddSignal : 0}
+        />
+      )}
+
+      {activeSubTab === 'projection' && (
+        <FutureProjections
+          expenses={expenses}
+          bills={bills}
+          selectedMonth={selectedMonth}
         />
       )}
     </div>

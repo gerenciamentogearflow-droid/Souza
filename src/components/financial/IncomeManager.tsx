@@ -1,16 +1,15 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Income, UserName } from '../../types';
 import { filterIncomesByPrivacy, saveIncomes } from '../../utils/storage';
 import { formatCurrency, formatDateBR, getTodayDateStr } from '../../utils/formatters';
 import { ReceiptModal } from '../ReceiptModal';
 import {
-  TrendingUp,
   Plus,
   Camera,
   Trash2,
   FileImage,
   CheckCircle2,
-  Wallet,
+  X,
 } from 'lucide-react';
 
 interface IncomeManagerProps {
@@ -19,6 +18,7 @@ interface IncomeManagerProps {
   onUpdateIncomes: (newIncomes: Income[]) => void;
   selectedMonth: string;
   onSelectMonth?: (month: string) => void;
+  openAddSignal?: number;
 }
 
 export const IncomeManager: React.FC<IncomeManagerProps> = ({
@@ -27,6 +27,7 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
   onUpdateIncomes,
   selectedMonth,
   onSelectMonth,
+  openAddSignal = 0,
 }) => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [description, setDescription] = useState('');
@@ -37,14 +38,17 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
   const [selectedReceipt, setSelectedReceipt] = useState<Income | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Aplica a regra de privacidade obrigatória
-  const visibleIncomes = filterIncomesByPrivacy(incomes, currentUser);
+  useEffect(() => {
+    if (openAddSignal > 0) {
+      setShowAddForm(true);
+    }
+  }, [openAddSignal]);
 
-  // Filtra pelo mês selecionado
+  // Regra de privacidade preservada
+  const visibleIncomes = filterIncomesByPrivacy(incomes, currentUser);
   const monthIncomes = visibleIncomes.filter((inc) => inc.date.startsWith(selectedMonth));
   const totalVisibleMonth = monthIncomes.reduce((acc, item) => acc + item.amount, 0);
 
-  // Manipulador de imagem com compressão simples via Canvas
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -120,7 +124,6 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
       onSelectMonth(createdMonth);
     }
 
-    // Reset form
     setDescription('');
     setAmountStr('');
     setReceiptImage(undefined);
@@ -137,90 +140,88 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top action card */}
-      <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 flex items-center justify-between">
+      {/* Resumo + Botão */}
+      <section className="p-5 rounded-2xl bg-[#111726] border border-slate-800/80 flex items-center justify-between gap-4">
         <div>
-          <span className="text-xs text-slate-400">Total Recebido (Mês)</span>
-          <div className="text-2xl font-black text-emerald-400 font-mono-nums">
+          <span className="text-xs text-slate-400">Recebido no mês</span>
+          <div className="text-2xl sm:text-3xl font-bold text-emerald-400 font-mono-nums mt-0.5">
             {formatCurrency(totalVisibleMonth)}
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            {monthIncomes.length} lançamento{monthIncomes.length === 1 ? '' : 's'}
+          <p className="text-xs text-slate-500 mt-0.5">
+            {monthIncomes.length} {monthIncomes.length === 1 ? 'lançamento' : 'lançamentos'}
           </p>
         </div>
 
         <button
-          onClick={() => setShowAddForm(!showAddForm)}
-          className="h-11 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
+          type="button"
+          onClick={() => setShowAddForm((prev) => !prev)}
+          className="min-h-[44px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
         >
-          <Plus className="w-4 h-4" />
-          <span>Lançar Renda</span>
+          {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          <span>{showAddForm ? 'Fechar' : 'Nova renda'}</span>
         </button>
-      </div>
+      </section>
 
-      {/* Formulário de Adicionar Recebimento */}
+      {/* Formulário */}
       {showAddForm && (
         <form
           onSubmit={handleAddIncome}
-          className="p-5 rounded-3xl bg-[#131b2e] border border-emerald-500/30 space-y-3.5 shadow-xl animate-fade-in"
+          className="p-5 rounded-2xl bg-[#111726] border border-slate-700/80 space-y-4"
         >
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              Novo Recebimento ({currentUser})
-            </h3>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Novo recebimento ({currentUser})</h2>
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="text-xs text-slate-400 hover:text-white"
+              className="text-xs text-slate-400 hover:text-white cursor-pointer"
             >
               Cancelar
             </button>
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Descrição</label>
+            <label className="block text-xs text-slate-400 mb-1.5">Descrição</label>
             <input
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ex: Salário, Freelance, Bônus, Aluguel recebido"
-              className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              placeholder="Ex: Salário, Freelance, Venda"
+              className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
               required
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Valor (R$)</label>
+              <label className="block text-xs text-slate-400 mb-1.5">Valor (R$)</label>
               <input
                 type="number"
                 step="0.01"
                 value={amountStr}
                 onChange={(e) => setAmountStr(e.target.value)}
                 placeholder="0,00"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 font-mono-nums"
+                className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono-nums"
                 required
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Data</label>
+              <label className="block text-xs text-slate-400 mb-1.5">Data</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-emerald-500"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Categoria de Renda</label>
+            <label className="block text-xs text-slate-400 mb-1.5">Tipo de renda</label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-emerald-500"
             >
               <option value="Salário">Salário Mensal</option>
               <option value="Freelance">Freelance / Consultoria</option>
@@ -230,11 +231,8 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
             </select>
           </div>
 
-          {/* Upload de Comprovante */}
           <div>
-            <label className="block text-xs text-slate-400 mb-1.5">
-              Foto do Comprovante (opcional)
-            </label>
+            <label className="block text-xs text-slate-400 mb-1.5">Comprovante (opcional)</label>
             <input
               type="file"
               accept="image/*"
@@ -244,25 +242,23 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
             />
 
             {receiptImage ? (
-              <div className="relative rounded-2xl border border-emerald-500/40 bg-[#0a0d14] p-2 flex items-center justify-between">
+              <div className="rounded-xl border border-slate-800 bg-[#0a0d14] p-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <img
                     src={receiptImage}
                     alt="Preview comprovante"
-                    className="w-12 h-12 object-cover rounded-xl border border-slate-700"
+                    className="w-11 h-11 object-cover rounded-lg border border-slate-700"
                   />
-                  <div>
-                    <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Comprovante anexado
-                    </span>
-                    <p className="text-[11px] text-slate-500">Pronto para salvar</p>
-                  </div>
+                  <span className="text-xs font-medium text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Comprovante anexado
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setReceiptImage(undefined)}
-                  className="p-2 text-rose-400 hover:text-rose-300 rounded-lg hover:bg-rose-500/10"
+                  aria-label="Remover comprovante"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -271,101 +267,77 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-3 px-4 rounded-xl border border-dashed border-slate-700 hover:border-emerald-500/60 bg-[#0a0d14]/60 text-slate-300 text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full min-h-[44px] px-4 rounded-xl border border-dashed border-slate-700 hover:border-slate-500 bg-[#0a0d14] text-slate-300 text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <Camera className="w-4 h-4 text-emerald-400" />
-                <span>Tirar foto ou anexar comprovante</span>
+                <Camera className="w-4 h-4 text-slate-400" />
+                <span>Anexar foto do comprovante</span>
               </button>
             )}
           </div>
 
-          <div className="pt-2">
-            <button
-              type="submit"
-              className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-md shadow-emerald-500/20 cursor-pointer"
-            >
-              Salvar Recebimento
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="w-full min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition-colors cursor-pointer"
+          >
+            Salvar recebimento
+          </button>
         </form>
       )}
 
       {/* Lista de Recebimentos */}
-      <div className="space-y-2.5">
-        <h4 className="text-xs font-semibold text-slate-400 px-1">
-          Lançamentos de {selectedMonth}
-        </h4>
-
-        {monthIncomes.length === 0 ? (
-          <div className="p-8 text-center rounded-3xl bg-[#111726]/60 border border-slate-800/60">
-            <Wallet className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-300">Nenhum recebimento registrado</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Toque em "Lançar Renda" para adicionar receitas.
-            </p>
-          </div>
-        ) : (
-          monthIncomes.map((inc) => (
+      {monthIncomes.length === 0 ? (
+        <div className="p-8 text-center rounded-2xl bg-[#111726] border border-slate-800/80">
+          <p className="text-sm font-semibold text-slate-200">Nenhum recebimento neste mês</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Toque em "Nova renda" para registrar entradas.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-[#111726] border border-slate-800/80 divide-y divide-slate-800/70 overflow-hidden">
+          {monthIncomes.map((inc) => (
             <div
               key={inc.id}
-              className="p-3.5 rounded-2xl bg-[#111726] border border-slate-800/80 hover:border-slate-700 transition-all flex items-center justify-between gap-3"
+              className="px-4 py-3.5 flex items-center justify-between gap-3"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    inc.userId === 'Mafran'
-                      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                      : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'
-                  }`}
-                >
-                  <TrendingUp className="w-4 h-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h5 className="text-sm font-semibold text-white break-words">{inc.description}</h5>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 flex-wrap">
-                    <span>{formatDateBR(inc.date)}</span>
-                    <span>·</span>
-                    <span className="text-slate-300 font-medium">Por {inc.userId}</span>
-                  </div>
-                </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-white truncate">{inc.description}</p>
+                <p className="text-xs text-slate-400 mt-0.5 truncate">
+                  {formatDateBR(inc.date)} · {inc.userId} · {inc.category || 'Renda'}
+                </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="text-right">
-                  <div className="text-sm font-bold text-emerald-400 font-mono-nums">
-                    +{formatCurrency(inc.amount)}
-                  </div>
-                  <div className="text-[10px] text-slate-500">{inc.category || 'Renda'}</div>
-                </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-sm font-bold text-emerald-400 font-mono-nums mr-1">
+                  +{formatCurrency(inc.amount)}
+                </span>
 
                 {inc.receiptImage && (
                   <button
+                    type="button"
                     onClick={() => setSelectedReceipt(inc)}
                     title="Ver comprovante"
-                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 transition-colors"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
                   >
                     <FileImage className="w-4 h-4" />
                   </button>
                 )}
 
-                {/* Pode excluir se for o autor */}
                 {inc.userId === currentUser && (
                   <button
+                    type="button"
                     onClick={() => handleDelete(inc.id)}
-                    className="p-2 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                    aria-label="Excluir recebimento"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
               </div>
             </div>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
 
-      {/* Modal de Comprovante */}
       <ReceiptModal income={selectedReceipt} onClose={() => setSelectedReceipt(null)} />
     </div>
   );

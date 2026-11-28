@@ -20,8 +20,9 @@ import { getCurrentMonthStr } from './utils/formatters';
 import { LoginScreen } from './components/LoginScreen';
 import { TopBar } from './components/TopBar';
 import { HomeScreen } from './components/HomeScreen';
-import { FinancialModule } from './components/financial/FinancialModule';
-import { MarketModule } from './components/market/MarketModule';
+import { FinancialModule, FinancialSubTab } from './components/financial/FinancialModule';
+import { BillsPaymentArea } from './components/financial/BillsPaymentArea';
+import { MarketModule, MarketSubTab } from './components/market/MarketModule';
 import { BottomNav, MainNavTab } from './components/BottomNav';
 import { CacheRecoveryModal } from './components/CacheRecoveryModal';
 import { testConnection } from './utils/firebase';
@@ -54,26 +55,27 @@ export default function App() {
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  // App data states (in-memory + cached in localStorage + synchronized in real time with Firestore)
+  // App data states
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
   const [marketPriorities, setMarketPriorities] = useState<MarketPriorityItem[]>([]);
   const [marketTrips, setMarketTrips] = useState<MarketTrip[]>([]);
 
-  // Refs sincronizadas imediatamente para evitar diff com estado obsoleto em edições rápidas
+  // Refs sincronizadas imediatamente para evitar diff com estado obsoleto
   const expensesRef = useRef<Expense[]>([]);
   const billsRef = useRef<Bill[]>([]);
   const incomesRef = useRef<Income[]>([]);
   const prioritiesRef = useRef<MarketPriorityItem[]>([]);
   const tripsRef = useRef<MarketTrip[]>([]);
 
-  // Navigation
-  const [currentScreen, setCurrentScreen] = useState<'home' | 'financial' | 'market'>('home');
-  const [financialSubTab, setFinancialSubTab] = useState<'summary' | 'incomes' | 'expenses' | 'bills'>('summary');
-  const [marketSubTab, setMarketSubTab] = useState<'calculator' | 'priorities' | 'history'>('calculator');
+  // Navigation — 4 destinos claros e independentes (sem sobreposição)
+  const [currentScreen, setCurrentScreen] = useState<MainNavTab>('home');
+  const [financialSubTab, setFinancialSubTab] = useState<FinancialSubTab>('summary');
+  const [marketSubTab, setMarketSubTab] = useState<MarketSubTab>('calculator');
+  const [quickOpenTrigger, setQuickOpenTrigger] = useState<number>(0);
 
-  // Month
+  // Month unificado para todo o aplicativo
   const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthStr());
 
   const [showCacheRecovery, setShowCacheRecovery] = useState(false);
@@ -91,7 +93,7 @@ export default function App() {
     setIsInitialized(true);
   }, []);
 
-  // 2. Reconciliação segura + assinatura em tempo real com o Firestore na Nuvem (multi-aparelho)
+  // 2. Reconciliação segura + assinatura em tempo real com o Firestore na Nuvem
   useEffect(() => {
     let isActive = true;
     const unsubs: Array<() => void> = [];
@@ -108,7 +110,7 @@ export default function App() {
     const handleSubError = () => {
       if (!isActive) return;
       setIsCloudConnected(false);
-      setSyncError('Falha ao conectar ao banco de dados na nuvem. Toque em sincronizar para tentar novamente.');
+      setSyncError('Falha ao conectar ao banco de dados. Toque em sincronizar para tentar novamente.');
     };
 
     const startCloudSync = async () => {
@@ -116,8 +118,6 @@ export default function App() {
       if (!isActive) return;
       setIsCloudConnected(connected);
 
-      // Antes de assinar os snapshots, garante que dados criados offline/localmente
-      // que nunca subiram para o servidor sejam enviados primeiro (sem perder nem duplicar).
       if (connected) {
         try {
           setPendingOpsCount((c) => c + 1);
@@ -138,7 +138,6 @@ export default function App() {
 
       if (!isActive) return;
 
-      // Inicia assinaturas em tempo real em todas as coleções familiares
       unsubs.push(
         subscribeIncomes((remoteIncomes, meta) => {
           if (!isActive) return;
@@ -231,7 +230,6 @@ export default function App() {
     setMarketTrips(localTrips);
   };
 
-  // Força sincronização completa (envia dados locais + recarrega direto do servidor Firestore)
   const handleForceSyncToCloud = async () => {
     try {
       setPendingOpsCount((c) => c + 1);
@@ -254,7 +252,7 @@ export default function App() {
       setIsCloudConnected(true);
 
       const total = res.expenses + res.bills + res.incomes + res.priorities + res.trips;
-      setSyncFeedback(`Sincronizado! ${total} registros confirmados no banco de dados.`);
+      setSyncFeedback(`Sincronizado! ${total} registros confirmados na nuvem.`);
       setTimeout(() => setSyncFeedback(null), 4000);
     } catch (err) {
       console.error('Erro na sincronização com a nuvem:', err);
@@ -281,7 +279,6 @@ export default function App() {
     setTimeout(() => setSyncFeedback(null), 4000);
   };
 
-  // Helper comum para persistir em lote atômico no Firestore com rastreamento de erro e status
   const runCloudMutation = async (label: string, fn: () => Promise<void>) => {
     setPendingOpsCount((c) => c + 1);
     try {
@@ -290,13 +287,12 @@ export default function App() {
       setSyncError(null);
     } catch (err) {
       console.error(`Erro ao persistir ${label} no Firestore:`, err);
-      setSyncError(`Erro ao salvar ${label} na nuvem. Toque em "Sincronizar agora" para tentar novamente.`);
+      setSyncError(`Erro ao salvar ${label} na nuvem. Toque em "Sincronizar" para tentar novamente.`);
     } finally {
       setPendingOpsCount((c) => Math.max(0, c - 1));
     }
   };
 
-  // Mutadores com sincronização atômica em lote para o Firestore + cache local imediato
   const handleUpdateExpenses = (newExpenses: Expense[]) => {
     const prev = expensesRef.current;
     expensesRef.current = newExpenses;
@@ -380,30 +376,27 @@ export default function App() {
     }
   };
 
-  const handleNavigateToFinancial = (subTab?: 'summary' | 'incomes' | 'expenses' | 'bills') => {
-    if (subTab) setFinancialSubTab(subTab);
+  const handleNavigateToFinancial = (subTab: FinancialSubTab = 'summary', openAdd = false) => {
+    setFinancialSubTab(subTab);
     setCurrentScreen('financial');
+    if (openAdd) setQuickOpenTrigger((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleNavigateToMarket = (subTab?: 'calculator' | 'priorities' | 'history') => {
-    if (subTab) setMarketSubTab(subTab);
+  const handleNavigateToBills = (openAdd = false) => {
+    setCurrentScreen('bills');
+    if (openAdd) setQuickOpenTrigger((n) => n + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateToMarket = (subTab: MarketSubTab = 'calculator') => {
+    setMarketSubTab(subTab);
     setCurrentScreen('market');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleBottomNavChange = (tab: MainNavTab) => {
-    if (tab === 'home') {
-      setCurrentScreen('home');
-    } else if (tab === 'financial') {
-      setFinancialSubTab('summary');
-      setCurrentScreen('financial');
-    } else if (tab === 'bills') {
-      setFinancialSubTab('bills');
-      setCurrentScreen('financial');
-    } else if (tab === 'market') {
-      setCurrentScreen('market');
-    }
+    setCurrentScreen(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -411,12 +404,11 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#0a0d14] flex items-center justify-center text-slate-400 text-xs">
         <Loader2 className="w-5 h-5 text-emerald-400 animate-spin mr-2" />
-        Carregando Souza Gestão e Banco de Dados na Nuvem...
+        Carregando Souza Gestão...
       </div>
     );
   }
 
-  // Se não estiver logado, exibe tela de login fixo (Mafran / Naiely)
   if (!currentUser) {
     return (
       <LoginScreen
@@ -430,16 +422,8 @@ export default function App() {
     (b) => !b.isPaid && b.dueDate.startsWith(selectedMonth)
   ).length;
 
-  let activeNavTab: MainNavTab = 'home';
-  if (currentScreen === 'home') activeNavTab = 'home';
-  else if (currentScreen === 'market') activeNavTab = 'market';
-  else if (currentScreen === 'financial') {
-    activeNavTab = financialSubTab === 'bills' ? 'bills' : 'financial';
-  }
-
   return (
     <div className="min-h-screen bg-[#0a0d14] text-slate-100 flex flex-col">
-      {/* Top Bar Fixa com Identificação do Usuário e Status do Banco na Nuvem */}
       <TopBar
         currentUser={currentUser}
         onSwitchUser={handleSwitchUser}
@@ -452,8 +436,7 @@ export default function App() {
         syncFeedback={syncFeedback}
       />
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-lg w-full mx-auto px-4 pt-4 pb-20">
+      <main className="flex-1 max-w-xl md:max-w-3xl w-full mx-auto px-4 pt-5 pb-24">
         {syncError && (
           <div
             role="alert"
@@ -467,9 +450,9 @@ export default function App() {
               type="button"
               onClick={handleForceSyncToCloud}
               disabled={isSyncing}
-              className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold text-xs flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>Sincronizar</span>
             </button>
           </div>
@@ -484,8 +467,22 @@ export default function App() {
             marketPriorities={marketPriorities}
             marketTrips={marketTrips}
             selectedMonth={selectedMonth}
+            onSelectMonth={setSelectedMonth}
             onNavigateToFinancial={handleNavigateToFinancial}
+            onNavigateToBills={handleNavigateToBills}
             onNavigateToMarket={handleNavigateToMarket}
+          />
+        )}
+
+        {currentScreen === 'bills' && (
+          <BillsPaymentArea
+            currentUser={currentUser}
+            bills={bills}
+            expenses={expenses}
+            onUpdateBills={handleUpdateBills}
+            selectedMonth={selectedMonth}
+            onSelectMonth={setSelectedMonth}
+            openAddSignal={quickOpenTrigger}
           />
         )}
 
@@ -500,8 +497,9 @@ export default function App() {
             onUpdateIncomes={handleUpdateIncomes}
             selectedMonth={selectedMonth}
             onSelectMonth={setSelectedMonth}
-            onBackToHome={() => setCurrentScreen('home')}
-            initialSubTab={financialSubTab}
+            activeSubTab={financialSubTab}
+            onChangeSubTab={setFinancialSubTab}
+            openAddSignal={quickOpenTrigger}
           />
         )}
 
@@ -515,20 +513,19 @@ export default function App() {
             onUpdateTrips={handleUpdateTrips}
             onUpdateExpenses={handleUpdateExpenses}
             selectedMonth={selectedMonth}
-            onBackToHome={() => setCurrentScreen('home')}
-            initialSubTab={marketSubTab}
+            onSelectMonth={setSelectedMonth}
+            activeSubTab={marketSubTab}
+            onChangeSubTab={setMarketSubTab}
           />
         )}
       </main>
 
-      {/* Navegação Inferior para Polegar no Celular */}
       <BottomNav
-        activeTab={activeNavTab}
+        activeTab={currentScreen}
         onChangeTab={handleBottomNavChange}
         pendingBillsCount={pendingBillsCount}
       />
 
-      {/* Modal de Recuperação de Cache do Aparelho */}
       <CacheRecoveryModal
         isOpen={showCacheRecovery}
         onClose={() => setShowCacheRecovery(false)}

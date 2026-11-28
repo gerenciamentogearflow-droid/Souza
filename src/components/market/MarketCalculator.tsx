@@ -3,15 +3,10 @@ import { CartLiveItem, Expense, MarketTrip, UserName } from '../../types';
 import { saveExpenses, saveMarketTrips } from '../../utils/storage';
 import { formatCurrency, getTodayDateStr } from '../../utils/formatters';
 import {
-  Calculator,
   Plus,
   Minus,
   Trash2,
-  ShoppingCart,
   CheckCircle2,
-  Store,
-  Calendar,
-  Sparkles,
   RotateCcw,
 } from 'lucide-react';
 
@@ -30,21 +25,18 @@ export const MarketCalculator: React.FC<MarketCalculatorProps> = ({
   expenses,
   onUpdateTrips,
   onUpdateExpenses,
-  selectedMonth,
 }) => {
   const [cartItems, setCartItems] = useState<CartLiveItem[]>([]);
   const [itemName, setItemName] = useState('');
   const [unitPriceStr, setUnitPriceStr] = useState('');
   const [quantityStr, setQuantityStr] = useState('1');
 
-  // Modal de finalização
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [marketName, setMarketName] = useState('');
   const [tripDate, setTripDate] = useState(getTodayDateStr());
   const [syncToFinance, setSyncToFinance] = useState(true);
   const [checkoutSuccess, setCheckoutSuccess] = useState(false);
 
-  // Total acumulado em tempo real
   const totalCartAmount = cartItems.reduce((acc, item) => acc + item.total, 0);
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -105,7 +97,6 @@ export const MarketCalculator: React.FC<MarketCalculatorProps> = ({
     saveMarketTrips(updatedTrips);
     onUpdateTrips(updatedTrips);
 
-    // Se marcado para sincronizar como gasto familiar no financeiro
     if (syncToFinance) {
       const newExpense: Expense = {
         id: `exp-market-${Date.now()}`,
@@ -131,90 +122,77 @@ export const MarketCalculator: React.FC<MarketCalculatorProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* VISOR GIGANTE DO TOTAL DA COMPRA */}
-      <div className="p-6 rounded-3xl bg-gradient-to-b from-[#162035] via-[#101726] to-[#0a0d14] border border-emerald-500/30 text-center shadow-2xl relative overflow-hidden">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold mb-2">
-          <Calculator className="w-3.5 h-3.5" />
-          Modo Caixa de Supermercado
-        </div>
-
-        <span className="block text-xs font-semibold text-slate-400 tracking-wider uppercase">
-          TOTAL DA COMPRA
-        </span>
-
-        {/* Big font */}
-        <div className="text-4xl sm:text-5xl font-black text-emerald-400 font-mono-nums tracking-tight my-2">
+      {/* Visor Limpo do Carrinho */}
+      <section className="p-5 rounded-2xl bg-[#111726] border border-slate-800/80 text-center space-y-1.5">
+        <span className="text-xs text-slate-400">Total no carrinho</span>
+        <div className="text-4xl font-bold text-emerald-400 font-mono-nums tracking-tight">
           {formatCurrency(totalCartAmount)}
         </div>
-
-        <div className="flex items-center justify-center gap-3 text-xs text-slate-400">
-          <span>{cartItems.length} itens no carrinho</span>
+        <div className="flex items-center justify-center gap-2 text-xs text-slate-400 pt-1">
+          <span>
+            {cartItems.length} {cartItems.length === 1 ? 'item' : 'itens'}
+          </span>
           {cartItems.length > 0 && (
             <>
-              <span>·</span>
+              <span aria-hidden="true">·</span>
               <button
                 type="button"
                 onClick={handleClearCart}
-                className="text-slate-400 hover:text-rose-400 transition-colors flex items-center gap-1 cursor-pointer"
+                className="text-slate-400 hover:text-rose-400 inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-3 h-3" />
-                Limpar
+                <span>Limpar</span>
               </button>
             </>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Notificação de Sucesso */}
       {checkoutSuccess && (
-        <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2 animate-fade-in">
+        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>Compra finalizada com sucesso e salva no Histórico de Mercado!</span>
+          <span>Compra salva no histórico de mercado!</span>
         </div>
       )}
 
-      {/* Formulário Rápido de Adicionar Item */}
+      {/* Adicionar Item */}
       <form
         onSubmit={handleAddItem}
-        className="p-4 rounded-3xl bg-[#111726] border border-slate-800 space-y-3"
+        className="p-5 rounded-2xl bg-[#111726] border border-slate-800/80 space-y-3"
       >
-        <span className="text-xs font-bold text-slate-300 block">Adicionar Item ao Carrinho</span>
-
         <div>
+          <label className="block text-xs text-slate-400 mb-1.5">Produto (opcional)</label>
           <input
             type="text"
             value={itemName}
             onChange={(e) => setItemName(e.target.value)}
-            placeholder="Nome do produto (ex: Leite, Sabonete, Pão)"
-            className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+            placeholder="Ex: Leite, Arroz, Sabonete"
+            className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          {/* Quantidade */}
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Quantidade</label>
-            <div className="flex items-center bg-[#0a0d14] border border-slate-800 rounded-xl overflow-hidden">
+            <label className="block text-xs text-slate-400 mb-1.5">Quantidade</label>
+            <div className="flex items-center min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl overflow-hidden">
               <button
                 type="button"
                 onClick={() => {
                   const curr = parseInt(quantityStr, 10) || 1;
                   setQuantityStr(String(Math.max(1, curr - 1)));
                 }}
-                className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-white"
+                aria-label="Diminuir quantidade"
+                className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
-                <Minus className="w-3.5 h-3.5" />
+                <Minus className="w-4 h-4" />
               </button>
               <input
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
                 value={quantityStr}
-                onChange={(e) => {
-                  const val = e.target.value.replace(/[^0-9]/g, '');
-                  setQuantityStr(val);
-                }}
-                className="w-full text-center bg-transparent text-sm font-bold text-white font-mono-nums focus:outline-none"
+                onChange={(e) => setQuantityStr(e.target.value.replace(/[^0-9]/g, ''))}
+                className="w-full text-center bg-transparent text-sm font-semibold text-white font-mono-nums focus:outline-none"
               />
               <button
                 type="button"
@@ -222,23 +200,23 @@ export const MarketCalculator: React.FC<MarketCalculatorProps> = ({
                   const curr = parseInt(quantityStr, 10) || 0;
                   setQuantityStr(String(curr + 1));
                 }}
-                className="w-10 h-10 flex items-center justify-center text-slate-400 hover:text-white"
+                aria-label="Aumentar quantidade"
+                className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Valor Unitário */}
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Preço Unitário (R$)</label>
+            <label className="block text-xs text-slate-400 mb-1.5">Preço unitário (R$)</label>
             <input
               type="number"
               step="0.01"
               value={unitPriceStr}
               onChange={(e) => setUnitPriceStr(e.target.value)}
               placeholder="0,00"
-              className="w-full h-10 bg-[#0a0d14] border border-slate-800 rounded-xl px-3 text-sm text-white font-bold font-mono-nums placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white font-semibold font-mono-nums placeholder-slate-500 focus:outline-none focus:border-emerald-500"
               required
             />
           </div>
@@ -246,144 +224,120 @@ export const MarketCalculator: React.FC<MarketCalculatorProps> = ({
 
         <button
           type="submit"
-          className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 active:scale-98 transition-all cursor-pointer"
+          className="w-full min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>Somar ao Carrinho</span>
+          <span>Adicionar ao carrinho</span>
         </button>
       </form>
 
-      {/* Itens Já Adicionados ao Carrinho */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-semibold text-slate-400">Itens no Carrinho</span>
-          <span className="text-xs text-slate-500 font-mono-nums">
-            Subtotal: {formatCurrency(totalCartAmount)}
-          </span>
-        </div>
-
-        {cartItems.length === 0 ? (
-          <div className="p-8 text-center rounded-3xl bg-[#111726]/60 border border-slate-800/60">
-            <ShoppingCart className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-300">Carrinho vazio</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Adicione os itens conforme coloca no carrinho físico.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-            {cartItems.map((item) => (
-              <div
-                key={item.id}
-                className="p-3 rounded-2xl bg-[#111726] border border-slate-800/80 flex items-center justify-between gap-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-white truncate">{item.name}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {item.quantity}x de {formatCurrency(item.unitPrice)}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-bold text-emerald-400 font-mono-nums">
-                    {formatCurrency(item.total)}
-                  </span>
-                  <button
-                    onClick={() => handleRemoveItem(item.id)}
-                    className="p-1.5 text-slate-600 hover:text-rose-400 rounded-lg hover:bg-rose-500/10"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Botão de Finalizar Compra */}
+      {/* Itens no Carrinho */}
       {cartItems.length > 0 && (
-        <div className="pt-2">
-          <button
-            onClick={() => setShowCheckoutModal(true)}
-            className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/20 active:scale-[0.98] transition-all cursor-pointer"
-          >
-            <CheckCircle2 className="w-5 h-5" />
-            <span>Finalizar Compra ({formatCurrency(totalCartAmount)})</span>
-          </button>
-        </div>
+        <section className="rounded-2xl bg-[#111726] border border-slate-800/80 divide-y divide-slate-800/70 overflow-hidden">
+          {cartItems.map((item) => (
+            <div
+              key={item.id}
+              className="px-4 py-3 flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-white truncate">{item.name}</p>
+                <p className="text-xs text-slate-400 mt-0.5 font-mono-nums">
+                  {item.quantity}x {formatCurrency(item.unitPrice)}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-sm font-semibold text-emerald-400 font-mono-nums">
+                  {formatCurrency(item.total)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveItem(item.id)}
+                  aria-label="Remover item"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-500 hover:text-rose-400 rounded-lg hover:bg-rose-500/10 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
       )}
 
-      {/* Modal de Finalizar Compra */}
+      {/* Finalizar Compra */}
+      {cartItems.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setShowCheckoutModal(true)}
+          className="w-full min-h-[48px] rounded-xl bg-slate-100 hover:bg-white text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <CheckCircle2 className="w-4 h-4" />
+          <span>Finalizar compra ({formatCurrency(totalCartAmount)})</span>
+        </button>
+      )}
+
+      {/* Modal de Finalização */}
       {showCheckoutModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
           <form
             onSubmit={handleFinalizeTrip}
-            className="bg-[#111624] border border-slate-800 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl"
+            className="bg-[#111726] border border-slate-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Store className="w-4 h-4 text-emerald-400" />
-                Salvar Compra no Histórico
-              </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-white">Salvar compra</h3>
               <button
                 type="button"
                 onClick={() => setShowCheckoutModal(false)}
-                className="text-xs text-slate-400 hover:text-white"
+                className="text-xs text-slate-400 hover:text-white cursor-pointer"
               >
                 Cancelar
               </button>
             </div>
 
-            <div className="text-center p-3 rounded-2xl bg-[#0a0d14] border border-slate-800">
-              <span className="text-xs text-slate-400">Total a registrar</span>
-              <div className="text-2xl font-black text-emerald-400 font-mono-nums">
+            <div className="py-2 border-y border-slate-800/80 flex items-center justify-between">
+              <span className="text-xs text-slate-400">Total ({cartItems.length} itens)</span>
+              <span className="text-lg font-bold text-emerald-400 font-mono-nums">
                 {formatCurrency(totalCartAmount)}
-              </div>
-              <span className="text-[11px] text-slate-500">{cartItems.length} itens</span>
+              </span>
             </div>
 
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Qual Supermercado?</label>
+              <label className="block text-xs text-slate-400 mb-1.5">Supermercado</label>
               <input
                 type="text"
                 value={marketName}
                 onChange={(e) => setMarketName(e.target.value)}
-                placeholder="Ex: Carrefour, Atacadão, Assaí, Supermercado BH"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                placeholder="Ex: Carrefour, Atacadão, Assaí"
+                className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Data da Compra</label>
+              <label className="block text-xs text-slate-400 mb-1.5">Data</label>
               <input
                 type="date"
                 value={tripDate}
                 onChange={(e) => setTripDate(e.target.value)}
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                className="w-full min-h-[44px] bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-emerald-500"
                 required
               />
             </div>
 
-            <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#0a0d14] border border-slate-800 cursor-pointer">
+            <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={syncToFinance}
                 onChange={(e) => setSyncToFinance(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded border-slate-700 text-emerald-500 focus:ring-0"
+                className="w-4 h-4 rounded border-slate-700 text-emerald-500 focus:ring-0"
               />
-              <span className="text-xs text-slate-300">
-                Lançar automaticamente no <strong>Módulo Financeiro</strong> como{' '}
-                <strong>Gasto da Família</strong>.
-              </span>
+              <span>Lançar automaticamente em Gastos da Família</span>
             </label>
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 cursor-pointer"
+              className="w-full min-h-[46px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm cursor-pointer"
             >
-              Confirmar e Salvar no Histórico
+              Confirmar e salvar
             </button>
           </form>
         </div>
