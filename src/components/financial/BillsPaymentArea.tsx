@@ -1,38 +1,53 @@
-import React, { useState } from 'react';
-import { Bill, ExpenseCategory, UserName } from '../../types';
+import React, { useState, useEffect } from 'react';
+import { Bill, Expense, ExpenseCategory, UserName } from '../../types';
 import { saveBills } from '../../utils/storage';
-import { formatCurrency, formatDateBR, getBillDueStatus, getTodayDateStr, formatMonthName, getNextMonthStr, getPreviousMonthStr } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDateBR,
+  getBillDueStatus,
+  getTodayDateStr,
+  formatMonthName,
+  getNextMonthStr,
+  getPreviousMonthStr,
+} from '../../utils/formatters';
 import {
   CheckCircle2,
   Copy,
   Check,
   Plus,
   Trash2,
-  Calendar,
-  AlertCircle,
   Clock,
   Layers,
-  FileText,
-  DollarSign,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
+  Calendar,
+  Repeat,
 } from 'lucide-react';
 
 interface BillsPaymentAreaProps {
   currentUser: UserName;
   bills: Bill[];
+  expenses?: Expense[];
   onUpdateBills: (newBills: Bill[]) => void;
   selectedMonth: string;
+  onSelectMonth?: (month: string) => void;
 }
 
 export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   currentUser,
   bills,
+  expenses = [],
   onUpdateBills,
   selectedMonth,
+  onSelectMonth,
 }) => {
-  const [viewingMonth, setViewingMonth] = useState<string>(selectedMonth);
+  const [localMonth, setLocalMonth] = useState<string>(selectedMonth);
+  const viewingMonth = onSelectMonth ? selectedMonth : localMonth;
+  const changeViewingMonth = (nextMonth: string) => {
+    setLocalMonth(nextMonth);
+    if (onSelectMonth) onSelectMonth(nextMonth);
+  };
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<'pending' | 'paid' | 'all'>('pending');
@@ -43,21 +58,81 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   const [dueDate, setDueDate] = useState(`${viewingMonth}-10`);
   const [barcodeOrPix, setBarcodeOrPix] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('Família');
-  const [isInstallment, setIsInstallment] = useState(false);
+  const [billMode, setBillMode] = useState<'single' | 'recurring' | 'installment'>('single');
   const [totalInstallmentsStr, setTotalInstallmentsStr] = useState('12');
   const [currentInstallmentStr, setCurrentInstallmentStr] = useState('1');
   const [installmentAmountStr, setInstallmentAmountStr] = useState('');
 
-  // Filtra as contas do mês visualizado
-  const monthBills = bills.filter((b) => b.dueDate.startsWith(viewingMonth));
-  const filteredBills = monthBills.filter((b) => {
-    if (filterTab === 'pending') return !b.isPaid;
-    if (filterTab === 'paid') return b.isPaid;
-    return true;
-  });
+  // Mantém a data padrão do formulário sincronizada ao trocar o mês visualizado
+  useEffect(() => {
+    setDueDate((prev) => {
+      const dayPart = prev?.split('-')[2] || '10';
+      return `${viewingMonth}-${dayPart}`;
+    });
+  }, [viewingMonth]);
 
+  // Identifica despesas fixas recorrentes (indeterminadas) para não exibi-las como dívida parcelada acumulada
+  const indefiniteFixedKeys = new Set(
+    expenses
+      .filter((e) => e.type === 'Fixo' && e.durationMonths === 'indefinite')
+      .map((e) => `${e.description.trim().toLowerCase()}|${e.amount}`)
+  );
+
+  // Conta ocorrências mensais de contas não parceladas com mesmo nome para exibir selo "Fixo mensal"
+  const recurringBillNameCounts = bills.reduce<Record<string, number>>((acc, b) => {
+    if (!b.isInstallment) {
+      const key = b.name.trim().toLowerCase();
+      acc[key] = (acc[key] || 0) + 1;
+    }
+    return acc;
+  }, {});
+
+  const isRecurringFixedBill = (bill: Bill): boolean => {
+    const expenseKey = `${bill.name.trim().toLowerCase()}|${bill.amount}`;
+    if (indefiniteFixedKeys.has(expenseKey)) return true;
+    if (!bill.isInstallment) {
+      const nameKey = bill.name.trim().toLowerCase();
+      return (recurringBillNameCounts[nameKey] || 0) > 1;
+    }
+    return false;
+  };
+
+  // Filtra SEMPRE pelo mês de referência (nunca soma 12 meses futuros no total do mês)
+  const monthBills = bills
+    .filter((b) => b.dueDate.startsWith(viewingMonth))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const pendingBills = monthBills.filter((b) => !b.isPaid);
+  const paidBills = monthBills.filter((b) => b.isPaid);
+
+  // Lista exibida para o mês selecionado
+  const filteredBills =
+    filterTab === 'pending'
+      ? pendingBills
+      : filterTab === 'paid'
+      ? paidBills
+      : monthBills;
+
+  // Total pendente APENAS do mês selecionado
   const totalPendingAmount = pendingBills.reduce((acc, b) => acc + b.amount, 0);
+
+  // Meses com contas pendentes (para atalho rápido caso o mês atual esteja vazio)
+  const otherMonthsSummary = Array.from(
+    new Set(
+      bills
+        .filter((b) => !b.dueDate.startsWith(viewingMonth) && !b.isPaid)
+        .map((b) => b.dueDate?.substring(0, 7))
+        .filter((m): m is string => Boolean(m && /^\d{4}-\d{2}$/.test(m)))
+    )
+  )
+    .sort()
+    .map((m) => {
+      const items = bills.filter((b) => b.dueDate.startsWith(m) && !b.isPaid);
+      return {
+        month: m,
+        count: items.length,
+        total: items.reduce((acc, b) => acc + b.amount, 0),
+      };
+    });
 
   const handleCopyCode = async (id: string, text?: string) => {
     if (!text) return;
@@ -66,7 +141,6 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2500);
     } catch {
-      // Fallback
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2500);
     }
@@ -75,46 +149,52 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   const handleTogglePaid = (bill: Bill) => {
     let updated: Bill[];
 
-    if (!bill.isPaid && bill.isInstallment && bill.installmentCurrent && bill.installmentTotal) {
-      // É parcelamento e deu baixa na parcela!
-      if (bill.installmentCurrent < bill.installmentTotal) {
-        // Incrementa para a próxima parcela e atualiza o vencimento para o próximo mês
-        const [yearStr, monthStr, dayStr] = bill.dueDate.split('-');
-        let nextYear = parseInt(yearStr, 10);
-        let nextMonth = parseInt(monthStr, 10) + 1;
-        if (nextMonth > 12) {
-          nextMonth = 1;
-          nextYear += 1;
-        }
-        const nextDueDate = `${nextYear}-${String(nextMonth).padStart(2, '0')}-${dayStr || '10'}`;
+    const isFixedRecurring = isRecurringFixedBill(bill);
+    const hasNextInstallmentSibling =
+      bill.isInstallment &&
+      bill.installmentCurrent &&
+      bill.installmentTotal &&
+      bills.some(
+        (other) =>
+          other.id !== bill.id &&
+          other.name === bill.name &&
+          other.installmentTotal === bill.installmentTotal &&
+          other.installmentCurrent === (bill.installmentCurrent || 0) + 1
+      );
 
-        updated = bills.map((b) => {
-          if (b.id === bill.id) {
-            return {
-              ...b,
-              installmentCurrent: (b.installmentCurrent || 1) + 1,
-              dueDate: nextDueDate,
-              isPaid: false, // Próxima parcela continua pendente
-              paidAt: getTodayDateStr(),
-            };
-          }
-          return b;
-        });
-      } else {
-        // Última parcela quitada!
-        updated = bills.map((b) => {
-          if (b.id === bill.id) {
-            return {
-              ...b,
-              isPaid: true,
-              paidAt: getTodayDateStr(),
-            };
-          }
-          return b;
-        });
+    if (
+      !isFixedRecurring &&
+      !bill.isPaid &&
+      bill.isInstallment &&
+      bill.installmentCurrent &&
+      bill.installmentTotal &&
+      !hasNextInstallmentSibling &&
+      bill.installmentCurrent < bill.installmentTotal
+    ) {
+      // Parcelamento legado em registro único: avança para a próxima parcela
+      const [yearStr, monthStr, dayStr] = bill.dueDate.split('-');
+      let nextYear = parseInt(yearStr, 10);
+      let nextMonth = parseInt(monthStr, 10) + 1;
+      if (nextMonth > 12) {
+        nextMonth = 1;
+        nextYear += 1;
       }
+      const nextDueDate = `${nextYear}-${String(nextMonth).padStart(2, '0')}-${dayStr || '10'}`;
+
+      updated = bills.map((b) => {
+        if (b.id === bill.id) {
+          return {
+            ...b,
+            installmentCurrent: (b.installmentCurrent || 1) + 1,
+            dueDate: nextDueDate,
+            isPaid: false,
+            paidAt: getTodayDateStr(),
+          };
+        }
+        return b;
+      });
     } else {
-      // Conta normal simples
+      // Conta simples, fixa mensal ou parcela mensal individual: alterna pago/pendente diretamente
       updated = bills.map((b) => {
         if (b.id === bill.id) {
           return {
@@ -132,7 +212,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   };
 
   const handleDeleteBill = (id: string) => {
-    if (confirm('Deseja excluir esta conta?')) {
+    if (confirm('Deseja excluir esta conta deste mês?')) {
       const updated = bills.filter((b) => b.id !== id);
       saveBills(updated);
       onUpdateBills(updated);
@@ -141,7 +221,8 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
 
   const handleAddBill = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanAmount = isInstallment
+    const isInstallmentMode = billMode === 'installment';
+    const cleanAmount = isInstallmentMode
       ? parseFloat(installmentAmountStr.replace(',', '.'))
       : parseFloat(amountStr.replace(',', '.'));
 
@@ -155,15 +236,16 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
     const baseTime = Date.now();
     const newBills: Bill[] = [];
 
-    if (isInstallment) {
+    if (billMode === 'installment' || billMode === 'recurring') {
       const [startYearStr, startMonthStr, startDayStr] = dueDate.split('-');
       const startYear = parseInt(startYearStr, 10);
       const startMonth = parseInt(startMonthStr, 10);
       const dayStr = startDayStr || '10';
 
-      const remainingInstallments = validTotal - validCurrent + 1;
+      const countToGenerate =
+        billMode === 'recurring' ? 12 : Math.max(1, validTotal - validCurrent + 1);
 
-      for (let i = 0; i < remainingInstallments; i++) {
+      for (let i = 0; i < countToGenerate; i++) {
         const totalMonths = startYear * 12 + (startMonth - 1) + i;
         const targetYear = Math.floor(totalMonths / 12);
         const targetMonth = (totalMonths % 12) + 1;
@@ -178,10 +260,14 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
           isPaid: false,
           category,
           userId: currentUser,
-          isInstallment: true,
-          installmentCurrent: validCurrent + i,
-          installmentTotal: validTotal,
-          installmentAmount: cleanAmount,
+          isInstallment: billMode === 'installment',
+          ...(billMode === 'installment'
+            ? {
+                installmentCurrent: validCurrent + i,
+                installmentTotal: validTotal,
+                installmentAmount: cleanAmount,
+              }
+            : {}),
           createdAt: baseTime,
         };
         newBills.push(billItem);
@@ -205,11 +291,19 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
     saveBills(updated);
     onUpdateBills(updated);
 
+    // Garante que a conta recém-criada fique imediatamente visível no mês escolhido
+    const createdMonth = dueDate.substring(0, 7);
+    if (createdMonth && /^\d{4}-\d{2}$/.test(createdMonth)) {
+      changeViewingMonth(createdMonth);
+    }
+    setFilterTab('pending');
+
     // Reset
     setName('');
     setAmountStr('');
+    setInstallmentAmountStr('');
     setBarcodeOrPix('');
-    setIsInstallment(false);
+    setBillMode('single');
     setShowAddModal(false);
   };
 
@@ -218,7 +312,8 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
       {/* Seletor de Mês (Navegação Mês a Mês) */}
       <div className="p-3 rounded-2xl bg-[#111726] border border-slate-800 flex items-center justify-between shadow-lg">
         <button
-          onClick={() => setViewingMonth(getPreviousMonthStr(viewingMonth))}
+          type="button"
+          onClick={() => changeViewingMonth(getPreviousMonthStr(viewingMonth))}
           className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
           title="Mês anterior"
         >
@@ -235,7 +330,8 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         </div>
 
         <button
-          onClick={() => setViewingMonth(getNextMonthStr(viewingMonth))}
+          type="button"
+          onClick={() => changeViewingMonth(getNextMonthStr(viewingMonth))}
           className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
           title="Próximo mês"
         >
@@ -243,32 +339,36 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         </button>
       </div>
 
-      {/* Resumo de Pendências */}
-      <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 flex items-center justify-between">
+      {/* Resumo de Pendências — SEMPRE mostra apenas o valor do mês de referência */}
+      <div className="p-4 rounded-3xl bg-[#111726] border border-slate-800 flex items-center justify-between gap-3">
         <div>
-          <span className="text-xs text-slate-400">Total Pendente a Pagar</span>
+          <span className="text-xs text-slate-400">
+            Total Pendente ({formatMonthName(viewingMonth)})
+          </span>
           <div className="text-2xl font-black text-amber-400 font-mono-nums">
             {formatCurrency(totalPendingAmount)}
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            {pendingBills.length} conta{pendingBills.length === 1 ? '' : 's'} em aberto
+            {pendingBills.length} conta{pendingBills.length === 1 ? '' : 's'} em aberto neste mês
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => setShowAddModal(true)}
-          className="h-11 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
+          className="h-11 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/20 active:scale-95 transition-all cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Nova Conta</span>
         </button>
       </div>
 
-      {/* Tabs */}
+      {/* Tabs (todas referentes ao mês selecionado) */}
       <div className="flex items-center gap-2 text-xs">
         <button
+          type="button"
           onClick={() => setFilterTab('pending')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
+          className={`flex-1 py-2 rounded-xl font-bold transition-all cursor-pointer ${
             filterTab === 'pending'
               ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
               : 'bg-[#111726] text-slate-400 border border-slate-800'
@@ -278,25 +378,27 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         </button>
 
         <button
+          type="button"
           onClick={() => setFilterTab('paid')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
+          className={`flex-1 py-2 rounded-xl font-bold transition-all cursor-pointer ${
             filterTab === 'paid'
               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
               : 'bg-[#111726] text-slate-400 border border-slate-800'
           }`}
         >
-          Pagas ({bills.filter((b) => b.isPaid).length})
+          Pagas ({paidBills.length})
         </button>
 
         <button
+          type="button"
           onClick={() => setFilterTab('all')}
-          className={`flex-1 py-2 rounded-xl font-bold transition-all ${
+          className={`flex-1 py-2 rounded-xl font-bold transition-all cursor-pointer ${
             filterTab === 'all'
-              ? 'bg-slate-700 text-white'
+              ? 'bg-slate-700 text-white border border-slate-600'
               : 'bg-[#111726] text-slate-400 border border-slate-800'
           }`}
         >
-          Todas ({bills.length})
+          Todas ({monthBills.length})
         </button>
       </div>
 
@@ -314,7 +416,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
             <button
               type="button"
               onClick={() => setShowAddModal(false)}
-              className="text-xs text-slate-400 hover:text-white"
+              className="text-xs text-slate-400 hover:text-white cursor-pointer"
             >
               Cancelar
             </button>
@@ -332,24 +434,56 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
             />
           </div>
 
-          {/* Toggle Parcelamento */}
+          {/* Tipo de cobrança: Única, Fixa Mensal ou Parcelada */}
           <div className="p-3 rounded-2xl bg-[#0a0d14] border border-slate-800 space-y-3">
-            <label className="flex items-center justify-between cursor-pointer">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-purple-400" />
-                <span className="text-xs font-bold text-slate-200">
-                  Esta conta é parcelada? (ex: 12x)
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                checked={isInstallment}
-                onChange={(e) => setIsInstallment(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-700 text-purple-500 focus:ring-0"
-              />
-            </label>
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+              Frequência da Conta
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBillMode('single')}
+                className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  billMode === 'single'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-[#111726] text-slate-400 border border-slate-800'
+                }`}
+              >
+                Única
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillMode('recurring')}
+                className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                  billMode === 'recurring'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                    : 'bg-[#111726] text-slate-400 border border-slate-800'
+                }`}
+              >
+                <Repeat className="w-3.5 h-3.5" />
+                <span>Fixa</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillMode('installment')}
+                className={`py-2 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                  billMode === 'installment'
+                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40'
+                    : 'bg-[#111726] text-slate-400 border border-slate-800'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Parcelada</span>
+              </button>
+            </div>
 
-            {isInstallment && (
+            {billMode === 'recurring' && (
+              <p className="text-[11px] text-indigo-300 pt-1">
+                Será lançada todo mês com o valor mensal informado, sem somar meses futuros no total do mês.
+              </p>
+            )}
+
+            {billMode === 'installment' && (
               <div className="pt-2 border-t border-slate-800 space-y-3">
                 <div className="grid grid-cols-3 gap-2">
                   <div>
@@ -391,19 +525,29 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                       onChange={(e) => setInstallmentAmountStr(e.target.value)}
                       placeholder="0,00"
                       className="w-full bg-[#111726] border border-slate-800 rounded-xl px-2.5 py-2 text-xs text-white font-mono-nums"
+                      required
                     />
                   </div>
                 </div>
                 <p className="text-[11px] text-purple-300">
-                  Total estimado: {formatCurrency((parseFloat(installmentAmountStr) || 0) * (parseInt(totalInstallmentsStr, 10) || 1))} · Restam {(parseInt(totalInstallmentsStr, 10) || 1) - (parseInt(currentInstallmentStr, 10) || 1) + 1} parcelas.
+                  Valor mensal: {formatCurrency(parseFloat(installmentAmountStr) || 0)} ·{' '}
+                  {Math.max(
+                    1,
+                    (parseInt(totalInstallmentsStr, 10) || 1) -
+                      (parseInt(currentInstallmentStr, 10) || 1) +
+                      1
+                  )}{' '}
+                  parcelas a partir do mês selecionado.
                 </p>
               </div>
             )}
           </div>
 
-          {!isInstallment && (
+          {billMode !== 'installment' && (
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Valor (R$)</label>
+              <label className="block text-xs text-slate-400 mb-1">
+                {billMode === 'recurring' ? 'Valor Mensal (R$)' : 'Valor (R$)'}
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -451,17 +595,51 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         </form>
       )}
 
-      {/* Lista de Contas */}
+      {/* Lista de Contas do Mês */}
       <div className="space-y-3">
         {filteredBills.length === 0 ? (
-          <div className="p-8 text-center rounded-3xl bg-[#111726]/60 border border-slate-800/60">
-            <CheckCircle2 className="w-8 h-8 text-emerald-500/50 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-300">Nenhuma conta pendente!</p>
-            <p className="text-xs text-slate-500 mt-1">Tudo em dia para este período.</p>
+          <div className="p-6 text-center rounded-3xl bg-[#111726]/60 border border-slate-800/60 space-y-3">
+            <CheckCircle2 className="w-8 h-8 text-emerald-500/50 mx-auto" />
+            <div>
+              <p className="text-sm font-semibold text-slate-300">
+                {filterTab === 'paid'
+                  ? 'Nenhuma conta paga neste mês'
+                  : 'Nenhuma conta pendente neste mês!'}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {otherMonthsSummary.length > 0 && filterTab !== 'paid'
+                  ? 'Toque em um mês abaixo para ver as contas agendadas dele:'
+                  : 'Tudo em dia para este período.'}
+              </p>
+            </div>
+
+            {otherMonthsSummary.length > 0 && filterTab !== 'paid' && (
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {otherMonthsSummary.slice(0, 4).map((entry) => (
+                  <button
+                    key={entry.month}
+                    type="button"
+                    onClick={() => {
+                      changeViewingMonth(entry.month);
+                      setFilterTab('pending');
+                    }}
+                    className="px-3 py-2 rounded-xl bg-[#0a0d14] hover:bg-slate-800 border border-slate-800 hover:border-amber-500/40 text-xs text-slate-200 capitalize flex items-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>{formatMonthName(entry.month)}</span>
+                    <span className="text-amber-400 font-mono-nums font-semibold">
+                      {formatCurrency(entry.total)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           filteredBills.map((bill) => {
             const dueStatus = getBillDueStatus(bill.dueDate, bill.isPaid);
+            const isFixedRecurring = isRecurringFixedBill(bill);
+            const showAsInstallment = Boolean(bill.isInstallment) && !isFixedRecurring;
             const remainingInstallments =
               bill.installmentTotal && bill.installmentCurrent
                 ? bill.installmentTotal - bill.installmentCurrent + 1
@@ -488,6 +666,12 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                       >
                         {dueStatus.label}
                       </span>
+                      {isFixedRecurring && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 inline-flex items-center gap-1">
+                          <Repeat className="w-2.5 h-2.5" />
+                          Fixo mensal
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 text-xs text-slate-400 mt-1">
@@ -505,11 +689,12 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                     <div className="text-base font-black text-white font-mono-nums">
                       {formatCurrency(bill.amount)}
                     </div>
+                    <span className="text-[10px] text-slate-500">Valor do mês</span>
                   </div>
                 </div>
 
-                {/* Se for parcelamento */}
-                {bill.isInstallment && (
+                {/* Se for parcelamento real (não conta fixa recorrente) */}
+                {showAsInstallment && (
                   <div className="mt-3 p-3 rounded-2xl bg-[#0a0d14] border border-purple-500/20 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-purple-300 flex items-center gap-1.5">
@@ -536,13 +721,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Valor de cada: {formatCurrency(bill.installmentAmount || bill.amount)}</span>
-                      <span>
-                        Restante:{' '}
-                        {formatCurrency(
-                          (bill.installmentAmount || bill.amount) * remainingInstallments
-                        )}
-                      </span>
+                      <span>Valor da parcela: {formatCurrency(bill.installmentAmount || bill.amount)}</span>
                     </div>
                   </div>
                 )}
@@ -558,6 +737,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => handleCopyCode(bill.id, bill.barcodeOrPix)}
                       className={`h-9 px-3.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
                         copiedId === bill.id
@@ -583,18 +763,20 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                 {/* Ações inferiores da conta */}
                 <div className="mt-3.5 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
                   <button
+                    type="button"
                     onClick={() => handleDeleteBill(bill.id)}
-                    className="p-2 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors"
+                    className="p-2 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => handleTogglePaid(bill)}
                     className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md ${
                       bill.isPaid
                         ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        : bill.isInstallment
+                        : showAsInstallment
                         ? 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-600/20'
                         : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20'
                     }`}
@@ -603,7 +785,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                     <span>
                       {bill.isPaid
                         ? 'Marcar como Não Pago'
-                        : bill.isInstallment
+                        : showAsInstallment
                         ? `Dar Baixa na Parcela (${bill.installmentCurrent}/${bill.installmentTotal})`
                         : 'Já Paguei'}
                     </span>

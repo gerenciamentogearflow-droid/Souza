@@ -18,6 +18,7 @@ interface IncomeManagerProps {
   incomes: Income[];
   onUpdateIncomes: (newIncomes: Income[]) => void;
   selectedMonth: string;
+  onSelectMonth?: (month: string) => void;
 }
 
 export const IncomeManager: React.FC<IncomeManagerProps> = ({
@@ -25,6 +26,7 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
   incomes,
   onUpdateIncomes,
   selectedMonth,
+  onSelectMonth,
 }) => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [description, setDescription] = useState('');
@@ -112,6 +114,11 @@ export const IncomeManager: React.FC<IncomeManagerProps> = ({
     const updated = [newIncome, ...incomes];
     saveIncomes(updated);
     onUpdateIncomes(updated);
+
+    const createdMonth = date.substring(0, 7);
+    if (onSelectMonth && createdMonth && createdMonth !== selectedMonth && /^\d{4}-\d{2}$/.test(createdMonth)) {
+      onSelectMonth(createdMonth);
+    }
 
     // Reset form
     setDescription('');

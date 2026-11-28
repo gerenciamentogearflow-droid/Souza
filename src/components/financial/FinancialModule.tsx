@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Bill, Expense, Income, UserName } from '../../types';
 import { SummaryDashboard } from './SummaryDashboard';
 import { IncomeManager } from './IncomeManager';
@@ -43,7 +43,13 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
 }) => {
   const [subTab, setSubTab] = useState<'summary' | 'incomes' | 'expenses' | 'bills' | 'projection'>(initialSubTab);
 
-  const pendingBillsCount = bills.filter((b) => !b.isPaid).length;
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  const pendingBillsCount = bills.filter(
+    (b) => !b.isPaid && b.dueDate.startsWith(selectedMonth)
+  ).length;
 
   return (
     <div className="space-y-4 pb-20 animate-fade-in">
@@ -149,6 +155,7 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
           onUpdateExpenses={onUpdateExpenses}
           onUpdateBills={onUpdateBills}
           selectedMonth={selectedMonth}
+          onSelectMonth={onSelectMonth}
         />
       )}
 
@@ -156,8 +163,10 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
         <BillsPaymentArea
           currentUser={currentUser}
           bills={bills}
+          expenses={expenses}
           onUpdateBills={onUpdateBills}
           selectedMonth={selectedMonth}
+          onSelectMonth={onSelectMonth}
         />
       )}
 
@@ -178,6 +187,7 @@ export const FinancialModule: React.FC<FinancialModuleProps> = ({
           incomes={incomes}
           onUpdateIncomes={onUpdateIncomes}
           selectedMonth={selectedMonth}
+          onSelectMonth={onSelectMonth}
         />
       )}
     </div>

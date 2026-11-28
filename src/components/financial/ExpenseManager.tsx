@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Expense, ExpenseCategory, ExpenseType, PaymentMethod, UserName, Bill, Income } from '../../types';
 import { saveExpenses, saveBills, filterIncomesByPrivacy } from '../../utils/storage';
-import { formatCurrency, formatDateBR, getNextMonthStr, getTodayDateStr } from '../../utils/formatters';
+import { formatCurrency, formatDateBR, formatMonthName, getNextMonthStr, getTodayDateStr } from '../../utils/formatters';
 import {
   Plus,
   CreditCard,
@@ -26,6 +26,7 @@ interface ExpenseManagerProps {
   onUpdateExpenses: (newExpenses: Expense[]) => void;
   onUpdateBills: (newBills: Bill[]) => void;
   selectedMonth: string;
+  onSelectMonth?: (month: string) => void;
 }
 
 export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
@@ -36,6 +37,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
   onUpdateExpenses,
   onUpdateBills,
   selectedMonth,
+  onSelectMonth,
 }) => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [filterCategory, setFilterCategory] = useState<'all' | ExpenseCategory>('all');
@@ -148,6 +150,7 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
         newExpenses.push(newExpense);
 
         if (createBillPending) {
+          const isFinitePlan = durationMode === 'months';
           const newBill: Bill = {
             id: `bill-${baseTime}-${i}`,
             name: description.trim(),
@@ -157,10 +160,14 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
             isPaid: false,
             category,
             userId: spentBy,
-            isInstallment: true,
-            installmentCurrent: i + 1,
-            installmentTotal: validMonths,
-            installmentAmount: cleanAmount,
+            ...(isFinitePlan
+              ? {
+                  isInstallment: true,
+                  installmentCurrent: i + 1,
+                  installmentTotal: validMonths,
+                  installmentAmount: cleanAmount,
+                }
+              : { isInstallment: false }),
             createdAt: baseTime,
           };
           newBills.push(newBill);
@@ -190,6 +197,12 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
       const updatedBills = [...newBills, ...bills];
       saveBills(updatedBills);
       onUpdateBills(updatedBills);
+    }
+
+    // Garante que o gasto recém-cadastrado apareça imediatamente mesmo se a data for de outro mês
+    const createdMonth = date.substring(0, 7);
+    if (onSelectMonth && createdMonth && createdMonth !== selectedMonth && /^\d{4}-\d{2}$/.test(createdMonth)) {
+      onSelectMonth(createdMonth);
     }
 
     // Reset form
@@ -622,9 +635,39 @@ export const ExpenseManager: React.FC<ExpenseManagerProps> = ({
       {/* Lista de Gastos */}
       <div className="space-y-2">
         {filteredList.length === 0 ? (
-          <div className="p-8 text-center rounded-3xl bg-[#111726]/60 border border-slate-800/60">
-            <p className="text-sm font-semibold text-slate-300">Nenhum gasto encontrado</p>
-            <p className="text-xs text-slate-500 mt-1">Toque em "Novo Gasto" para cadastrar.</p>
+          <div className="p-6 text-center rounded-3xl bg-[#111726]/60 border border-slate-800/60 space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-300">Nenhum gasto encontrado neste mês</p>
+              <p className="text-xs text-slate-500 mt-1">
+                {expenses.length > monthExpenses.length
+                  ? `Existem ${expenses.length - monthExpenses.length} gasto(s) cadastrado(s) em outros meses.`
+                  : 'Toque em "Novo Gasto" para cadastrar.'}
+              </p>
+            </div>
+            {onSelectMonth && expenses.length > monthExpenses.length && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                {Array.from(
+                  new Set(
+                    expenses
+                      .map((e) => e.date?.substring(0, 7))
+                      .filter((m): m is string => Boolean(m && m !== selectedMonth && /^\d{4}-\d{2}$/.test(m)))
+                  )
+                )
+                  .sort()
+                  .slice(0, 6)
+                  .map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => onSelectMonth(m)}
+                      className="px-2.5 py-1 rounded-lg bg-[#0a0d14] hover:bg-slate-800 border border-slate-800 text-[11px] text-slate-300 capitalize flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Calendar className="w-3 h-3 text-rose-400" />
+                      <span>{formatMonthName(m)}</span>
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
         ) : (
           filteredList.map((exp) => (

@@ -38,7 +38,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const monthExpenses = expenses.filter((e) => e.date.startsWith(selectedMonth));
   const totalGasto = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
 
-  const pendingBills = bills.filter((b) => !b.isPaid);
+  const pendingBills = bills.filter(
+    (b) => !b.isPaid && b.dueDate.startsWith(selectedMonth)
+  );
   const totalPending = pendingBills.reduce((acc, b) => acc + b.amount, 0);
 
   // Recebimentos com privacidade (usado quando houver receitas no mês)

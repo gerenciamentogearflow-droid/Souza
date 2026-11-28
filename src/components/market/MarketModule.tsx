@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Expense, MarketPriorityItem, MarketTrip, UserName } from '../../types';
 import { MarketPriorities } from './MarketPriorities';
 import { MarketCalculator } from './MarketCalculator';
@@ -38,6 +38,10 @@ export const MarketModule: React.FC<MarketModuleProps> = ({
   initialSubTab = 'calculator',
 }) => {
   const [subTab, setSubTab] = useState<'calculator' | 'priorities' | 'history'>(initialSubTab);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   const pendingPrioritiesCount = marketPriorities.filter(
     (p) => p.month === selectedMonth && !p.isCompleted

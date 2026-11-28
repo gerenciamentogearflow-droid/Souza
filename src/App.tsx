@@ -426,7 +426,9 @@ export default function App() {
     );
   }
 
-  const pendingBillsCount = bills.filter((b) => !b.isPaid).length;
+  const pendingBillsCount = bills.filter(
+    (b) => !b.isPaid && b.dueDate.startsWith(selectedMonth)
+  ).length;
 
   let activeNavTab: MainNavTab = 'home';
   if (currentScreen === 'home') activeNavTab = 'home';
