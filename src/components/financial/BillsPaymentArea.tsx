@@ -22,6 +22,8 @@ import {
   ChevronRight,
   Calendar,
   Repeat,
+  Users,
+  User,
 } from 'lucide-react';
 
 interface BillsPaymentAreaProps {
@@ -51,6 +53,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<'pending' | 'paid' | 'all'>('pending');
+  const [filterCategory, setFilterCategory] = useState<'all' | ExpenseCategory>('all');
 
   // Form states
   const [name, setName] = useState('');
@@ -58,10 +61,16 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   const [dueDate, setDueDate] = useState(`${viewingMonth}-10`);
   const [barcodeOrPix, setBarcodeOrPix] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('Família');
+  const [ownerUser, setOwnerUser] = useState<UserName>(currentUser);
   const [billMode, setBillMode] = useState<'single' | 'recurring' | 'installment'>('single');
   const [totalInstallmentsStr, setTotalInstallmentsStr] = useState('12');
   const [currentInstallmentStr, setCurrentInstallmentStr] = useState('1');
   const [installmentAmountStr, setInstallmentAmountStr] = useState('');
+
+  // Mantém o usuário padrão sincronizado ao trocar de conta logada
+  useEffect(() => {
+    setOwnerUser(currentUser);
+  }, [currentUser]);
 
   // Mantém a data padrão do formulário sincronizada ao trocar o mês visualizado
   useEffect(() => {
@@ -98,9 +107,13 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
   };
 
   // Filtra SEMPRE pelo mês de referência (nunca soma 12 meses futuros no total do mês)
-  const monthBills = bills
+  const allMonthBills = bills
     .filter((b) => b.dueDate.startsWith(viewingMonth))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const monthBills =
+    filterCategory === 'all'
+      ? allMonthBills
+      : allMonthBills.filter((b) => (b.category || 'Família') === filterCategory);
   const pendingBills = monthBills.filter((b) => !b.isPaid);
   const paidBills = monthBills.filter((b) => b.isPaid);
 
@@ -112,21 +125,31 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
       ? paidBills
       : monthBills;
 
-  // Total pendente APENAS do mês selecionado
+  // Total pendente APENAS do mês selecionado (respeitando o filtro de categoria)
   const totalPendingAmount = pendingBills.reduce((acc, b) => acc + b.amount, 0);
 
   // Meses com contas pendentes (para atalho rápido caso o mês atual esteja vazio)
   const otherMonthsSummary = Array.from(
     new Set(
       bills
-        .filter((b) => !b.dueDate.startsWith(viewingMonth) && !b.isPaid)
+        .filter(
+          (b) =>
+            !b.dueDate.startsWith(viewingMonth) &&
+            !b.isPaid &&
+            (filterCategory === 'all' || (b.category || 'Família') === filterCategory)
+        )
         .map((b) => b.dueDate?.substring(0, 7))
         .filter((m): m is string => Boolean(m && /^\d{4}-\d{2}$/.test(m)))
     )
   )
     .sort()
     .map((m) => {
-      const items = bills.filter((b) => b.dueDate.startsWith(m) && !b.isPaid);
+      const items = bills.filter(
+        (b) =>
+          b.dueDate.startsWith(m) &&
+          !b.isPaid &&
+          (filterCategory === 'all' || (b.category || 'Família') === filterCategory)
+      );
       return {
         month: m,
         count: items.length,
@@ -259,7 +282,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
           barcodeOrPix: barcodeOrPix.trim() || undefined,
           isPaid: false,
           category,
-          userId: currentUser,
+          userId: category === 'Individual' ? ownerUser : currentUser,
           isInstallment: billMode === 'installment',
           ...(billMode === 'installment'
             ? {
@@ -281,7 +304,7 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         barcodeOrPix: barcodeOrPix.trim() || undefined,
         isPaid: false,
         category,
-        userId: currentUser,
+        userId: category === 'Individual' ? ownerUser : currentUser,
         createdAt: baseTime,
       };
       newBills.push(billItem);
@@ -297,12 +320,17 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
       changeViewingMonth(createdMonth);
     }
     setFilterTab('pending');
+    if (filterCategory !== 'all' && filterCategory !== category) {
+      setFilterCategory('all');
+    }
 
     // Reset
     setName('');
     setAmountStr('');
     setInstallmentAmountStr('');
     setBarcodeOrPix('');
+    setCategory('Família');
+    setOwnerUser(currentUser);
     setBillMode('single');
     setShowAddModal(false);
   };
@@ -402,6 +430,45 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
         </button>
       </div>
 
+      {/* Filtro rápido: Todas / Família / Pessoal */}
+      <div className="flex items-center gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => setFilterCategory('all')}
+          className={`px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
+            filterCategory === 'all'
+              ? 'bg-slate-200 text-slate-950'
+              : 'bg-[#111726] text-slate-400 border border-slate-800'
+          }`}
+        >
+          Todas
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterCategory('Família')}
+          className={`px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            filterCategory === 'Família'
+              ? 'bg-blue-500 text-white shadow-sm shadow-blue-500/20'
+              : 'bg-[#111726] text-slate-400 border border-slate-800'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>Família</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterCategory('Individual')}
+          className={`px-3 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            filterCategory === 'Individual'
+              ? 'bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/20'
+              : 'bg-[#111726] text-slate-400 border border-slate-800'
+          }`}
+        >
+          <User className="w-3.5 h-3.5" />
+          <span>Pessoal</span>
+        </button>
+      </div>
+
       {/* Formulário Modal de Nova Conta / Parcelamento */}
       {showAddModal && (
         <form
@@ -432,6 +499,64 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
               className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
               required
             />
+          </div>
+
+          {/* Categoria: Família vs Pessoal */}
+          <div className="space-y-2.5">
+            <label className="block text-xs text-slate-400">Esta conta é de quem?</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setCategory('Família')}
+                className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  category === 'Família'
+                    ? 'bg-blue-500 text-white shadow-md shadow-blue-500/20'
+                    : 'bg-[#0a0d14] text-slate-400 border border-slate-800'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Da Família</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCategory('Individual')}
+                className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  category === 'Individual'
+                    ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                    : 'bg-[#0a0d14] text-slate-400 border border-slate-800'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Pessoal</span>
+              </button>
+            </div>
+
+            {category === 'Individual' && (
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setOwnerUser('Mafran')}
+                  className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    ownerUser === 'Mafran'
+                      ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/20'
+                      : 'bg-[#0a0d14] text-slate-400 border border-slate-800'
+                  }`}
+                >
+                  Pessoal · Mafran
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOwnerUser('Naiely')}
+                  className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    ownerUser === 'Naiely'
+                      ? 'bg-purple-500 text-white shadow-sm shadow-purple-500/20'
+                      : 'bg-[#0a0d14] text-slate-400 border border-slate-800'
+                  }`}
+                >
+                  Pessoal · Naiely
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Tipo de cobrança: Única, Fixa Mensal ou Parcelada */}
@@ -674,13 +799,19 @@ export const BillsPaymentArea: React.FC<BillsPaymentAreaProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-slate-400 mt-1">
+                    <div className="flex items-center gap-2 text-xs text-slate-400 mt-1 flex-wrap">
                       <span>Vencimento: {formatDateBR(bill.dueDate)}</span>
-                      {bill.category && (
-                        <>
-                          <span>·</span>
-                          <span>{bill.category}</span>
-                        </>
+                      <span>·</span>
+                      {bill.category === 'Individual' ? (
+                        <span className="inline-flex items-center gap-1 text-amber-300 font-medium">
+                          <User className="w-3 h-3" />
+                          Pessoal{bill.userId ? ` (${bill.userId})` : ''}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-blue-300 font-medium">
+                          <Users className="w-3 h-3" />
+                          Família
+                        </span>
                       )}
                     </div>
                   </div>
